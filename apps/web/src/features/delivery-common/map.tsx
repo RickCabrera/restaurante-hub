@@ -104,7 +104,7 @@ export function MapView({
       style={{ height, backgroundImage: 'linear-gradient(rgb(var(--line)/.6) 1px,transparent 1px),linear-gradient(90deg,rgb(var(--line)/.6) 1px,transparent 1px)', backgroundSize: '32px 32px' }}
     >
       <MapContainer center={c} zoom={zoom} scrollWheelZoom={false} style={{ height: '100%', width: '100%', background: 'transparent' }} attributionControl>
-        <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap" />
+        <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap" />
         <InvalidateOnMount />
         {fitToContent && <Fit points={fitPoints} center={center} />}
         {onMapClick && <ClickHandler onClick={onMapClick} />}

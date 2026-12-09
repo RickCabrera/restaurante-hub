@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
-import { ArrowLeft, Bot, ExternalLink, Hand, Inbox, MapPin, RotateCcw, Send, Smartphone, X } from 'lucide-react';
+import { ArrowLeft, Bot, ExternalLink, Hand, Inbox, MapPin, Maximize2, Minimize2, RotateCcw, Send, Smartphone, X } from 'lucide-react';
+import { useAuth } from '@/lib/auth-store';
 import { api } from '@/lib/api';
 import { emitAck, getSocket } from '@/lib/socket';
 import { sounds } from '@/lib/sound';
@@ -137,12 +138,86 @@ export function SimulatorPage() {
     void send({ text: 'hola' }, { text: 'hola' });
   };
 
+  const [params, setParams] = useSearchParams();
+  const present = params.get('presentacion') === '1';
+  const setPresent = (v: boolean) => setParams(v ? { presentacion: '1' } : {}, { replace: true });
+  const businessName = useAuth((st) => st.business?.name) ?? 'Restaurante';
+
   // Último mensaje del bot con botones/lista: solo ese es interactivo
   const lastOutIdx = msgs.map((m) => m.dir).lastIndexOf('OUT');
   const lastInIdx = msgs.map((m) => m.dir).lastIndexOf('IN');
 
+  const phoneEl = (
+          <div className="rounded-[44px] border-[10px] border-ink bg-ink p-0 shadow-lift">
+            <div className="relative overflow-hidden rounded-[34px]">
+              <div className="flex items-center gap-3 bg-[var(--wa-head)] px-3 pb-2.5 pt-5 text-white">
+                <Smartphone className="h-5 w-5 opacity-80" />
+                <div className="grid h-9 w-9 place-items-center rounded-full bg-white/20"><Bot className="h-5 w-5" /></div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold leading-tight">{businessName}</p>
+                  <p className="truncate text-xs text-white/80">{busy ? 'escribiendo…' : 'en línea'}</p>
+                </div>
+              </div>
+              <div className={clsx('wa-wall space-y-1.5 overflow-y-auto px-2.5 py-3 scroll-thin', present ? 'h-[calc(100dvh-210px)] max-h-[760px]' : 'h-[min(62dvh,560px)]')} >
+                {msgs.length === 0 && (
+                  <div className="mx-auto mt-8 max-w-[260px] rounded-xl bg-surface-raised/95 p-4 text-center text-sm text-ink-soft shadow-sm">
+                    Escribe <b>hola</b> o toca <b>Reiniciar</b> para empezar una conversación con el bot.
+                  </div>
+                )}
+                {msgs.map((m, i) =>
+                  m.dir === 'IN' ? (
+                    <Bubble key={m.id} dir="OUT" at={m.at} status="read" body={m.text} location={m.location} replyTo={m.reply} />
+                  ) : (
+                    <Bubble key={m.id} dir="IN" at={m.at} out={m.out} onChoose={choose} spent={busy || i < lastInIdx || (i !== lastOutIdx && msgs.slice(i + 1).some((x) => x.dir === 'OUT' && (x.out?.kind === 'buttons' || x.out?.kind === 'list')))} />
+                  ),
+                )}
+                {busy && (
+                  <div className="flex">
+                    <span className="rounded-xl bg-[var(--wa-bubble-out)] px-3 py-2 shadow-sm">
+                      <span className="inline-flex gap-1">
+                        {[0, 1, 2].map((d) => <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-ink-mute" style={{ animationDelay: `${d * 120}ms` }} />)}
+                      </span>
+                    </span>
+                  </div>
+                )}
+                <div ref={endRef} />
+              </div>
+              <form
+                className="flex items-center gap-1.5 bg-surface-sunken px-2 py-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  sendText();
+                }}
+              >
+                <button type="button" onClick={() => setLocOpen(true)} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-raised" aria-label="Enviar ubicación" title="Enviar ubicación">
+                  <MapPin className="h-5 w-5" />
+                </button>
+                <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Mensaje" aria-label="Mensaje" className="h-10 min-w-0 flex-1 rounded-full bg-surface-raised px-4 text-[15px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wa-accent)]" />
+                <button type="submit" disabled={!text.trim()} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--wa-accent)] text-white disabled:opacity-50" aria-label="Enviar">
+                  <Send className="h-5 w-5" />
+                </button>
+              </form>
+            </div>
+          </div>
+  );
+
   return (
     <div className="wa-theme">
+      {present && (
+        <div className="wa-theme fixed inset-0 z-[60] flex flex-col items-center overflow-y-auto bg-[#0b141a] px-4 py-4">
+          <div className="mb-3 flex w-full max-w-[440px] items-center justify-between gap-2 text-white">
+            <div className="min-w-0">
+              <p className="font-semibold leading-tight">Vista del cliente</p>
+              <p className="truncate text-xs text-white/70">Así lo ve quien escribe al WhatsApp del restaurante · {phone}</p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <button onClick={reset} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-sm hover:bg-white/20 disabled:opacity-50"><RotateCcw className="h-4 w-4" /> Nueva conversación</button>
+              <button onClick={() => setPresent(false)} className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-sm hover:bg-white/20"><Minimize2 className="h-4 w-4" /> Salir</button>
+            </div>
+          </div>
+          <div className="w-full max-w-[440px]">{phoneEl}</div>
+        </div>
+      )}
       <WaThemeStyle />
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -207,57 +282,10 @@ export function SimulatorPage() {
 
         {/* Teléfono */}
         <div className="order-1 mx-auto w-full max-w-[400px] lg:order-2 lg:sticky lg:top-4">
-          <div className="rounded-[44px] border-[10px] border-ink bg-ink p-0 shadow-lift">
-            <div className="relative overflow-hidden rounded-[34px]">
-              <div className="flex items-center gap-3 bg-[var(--wa-head)] px-3 pb-2.5 pt-5 text-white">
-                <Smartphone className="h-5 w-5 opacity-80" />
-                <div className="grid h-9 w-9 place-items-center rounded-full bg-white/20"><Bot className="h-5 w-5" /></div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold leading-tight">Restaurante (bot)</p>
-                  <p className="truncate text-xs text-white/80">{busy ? 'escribiendo…' : 'en línea'}</p>
-                </div>
-              </div>
-              <div className="wa-wall h-[min(62dvh,560px)] space-y-1.5 overflow-y-auto px-2.5 py-3 scroll-thin">
-                {msgs.length === 0 && (
-                  <div className="mx-auto mt-8 max-w-[260px] rounded-xl bg-surface-raised/95 p-4 text-center text-sm text-ink-soft shadow-sm">
-                    Escribe <b>hola</b> o toca <b>Reiniciar</b> para empezar una conversación con el bot.
-                  </div>
-                )}
-                {msgs.map((m, i) =>
-                  m.dir === 'IN' ? (
-                    <Bubble key={m.id} dir="OUT" at={m.at} status="read" body={m.text} location={m.location} replyTo={m.reply} />
-                  ) : (
-                    <Bubble key={m.id} dir="IN" at={m.at} out={m.out} onChoose={choose} spent={busy || i < lastInIdx || (i !== lastOutIdx && msgs.slice(i + 1).some((x) => x.dir === 'OUT' && (x.out?.kind === 'buttons' || x.out?.kind === 'list')))} />
-                  ),
-                )}
-                {busy && (
-                  <div className="flex">
-                    <span className="rounded-xl bg-[var(--wa-bubble-out)] px-3 py-2 shadow-sm">
-                      <span className="inline-flex gap-1">
-                        {[0, 1, 2].map((d) => <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-ink-mute" style={{ animationDelay: `${d * 120}ms` }} />)}
-                      </span>
-                    </span>
-                  </div>
-                )}
-                <div ref={endRef} />
-              </div>
-              <form
-                className="flex items-center gap-1.5 bg-surface-sunken px-2 py-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  sendText();
-                }}
-              >
-                <button type="button" onClick={() => setLocOpen(true)} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-raised" aria-label="Enviar ubicación" title="Enviar ubicación">
-                  <MapPin className="h-5 w-5" />
-                </button>
-                <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Mensaje" aria-label="Mensaje" className="h-10 min-w-0 flex-1 rounded-full bg-surface-raised px-4 text-[15px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wa-accent)]" />
-                <button type="submit" disabled={!text.trim()} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--wa-accent)] text-white disabled:opacity-50" aria-label="Enviar">
-                  <Send className="h-5 w-5" />
-                </button>
-              </form>
-            </div>
-          </div>
+          <button onClick={() => setPresent(true)} className="mb-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm font-medium hover:bg-surface-sunken">
+            <Maximize2 className="h-4 w-4" /> Vista del cliente en pantalla completa
+          </button>
+          {present ? null : phoneEl}
         </div>
       </div>
 

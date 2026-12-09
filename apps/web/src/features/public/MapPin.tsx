@@ -29,7 +29,7 @@ export function MapPin({ lat, lng, onMove, height = 200 }: { lat: number; lng: n
       L.control.zoom({ position: 'bottomright' }).addTo(m);
       let loaded = 0;
       let errors = 0;
-      const tl = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+      const tl = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
       tl.on('tileload', () => {
         loaded++;
         setTilesOk(true);
