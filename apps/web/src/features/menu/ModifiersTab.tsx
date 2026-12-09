@@ -83,6 +83,7 @@ interface DraftMod { id?: string; key: string; name: string; priceCents: number;
 function GroupEditor({ open, group, onClose }: { open: boolean; group: MenuModifierGroup | null; onClose: () => void }) {
   const qc = useQueryClient();
   const [name, setName] = useState('');
+  const [prompt, setPrompt] = useState('');
   const [min, setMin] = useState(0);
   const [max, setMax] = useState(1);
   const [mods, setMods] = useState<DraftMod[]>([]);
@@ -92,6 +93,7 @@ function GroupEditor({ open, group, onClose }: { open: boolean; group: MenuModif
   useEffect(() => {
     if (!open) return;
     setName(group?.name ?? '');
+    setPrompt(group?.prompt ?? '');
     setMin(group?.minSelect ?? 0);
     setMax(group?.maxSelect ?? 1);
     setMods((group?.modifiers ?? []).slice().sort((a, b) => a.sortOrder - b.sortOrder).map((m) => ({ id: m.id, key: m.id, name: m.name, priceCents: m.priceCents, available: m.available })));
@@ -127,9 +129,9 @@ function GroupEditor({ open, group, onClose }: { open: boolean; group: MenuModif
     setSaving(true);
     try {
       if (!group) {
-        await api.post('/menu/modifier-groups', { name: name.trim(), minSelect: min, maxSelect: max, modifiers: clean.map((m, i) => ({ name: m.name.trim(), priceCents: m.priceCents, available: m.available, sortOrder: i + 1 })) });
+        await api.post('/menu/modifier-groups', { name: name.trim(), prompt: prompt.trim() || null, minSelect: min, maxSelect: max, modifiers: clean.map((m, i) => ({ name: m.name.trim(), priceCents: m.priceCents, available: m.available, sortOrder: i + 1 })) });
       } else {
-        await api.patch(`/menu/modifier-groups/${group.id}`, { name: name.trim(), minSelect: min, maxSelect: max });
+        await api.patch(`/menu/modifier-groups/${group.id}`, { name: name.trim(), prompt: prompt.trim() || null, minSelect: min, maxSelect: max });
         for (const id of removed) await api.del(`/menu/modifier-groups/${group.id}/modifiers/${id}`);
         const ids: string[] = [];
         for (const m of clean) {
@@ -172,6 +174,10 @@ function GroupEditor({ open, group, onClose }: { open: boolean; group: MenuModif
       footer={<>{group && <Button variant="ghost" className="mr-auto text-danger" icon={<Trash2 className="h-4 w-4" />} onClick={remove}>Eliminar</Button>}<Button variant="ghost" onClick={onClose}>Cancelar</Button><Button loading={saving} onClick={save}>Guardar</Button></>}>
       <div className="space-y-5">
         <Input label="Nombre del grupo" value={name} onChange={(e) => setName(e.target.value)} placeholder="Término de la carne, Salsa, Extras…" maxLength={80} />
+        <div>
+          <Input label="Pregunta para el cliente (opcional)" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={`¿De qué la quieres? · ¿Con crema o sin crema?`} maxLength={120} />
+          <p className="mt-1 text-xs text-ink-soft">Así se lo pregunta el bot de WhatsApp y la página de pedidos. Si lo dejas vacío se usa “Elige {(name || 'opción').toLowerCase()}”.</p>
+        </div>
         <div>
           <span className="label">¿Cuántas opciones puede elegir?</span>
           <div className="mb-3 flex flex-wrap gap-2">

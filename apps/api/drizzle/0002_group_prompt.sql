@@ -1,0 +1,1 @@
+ALTER TABLE "modifier_group" ADD COLUMN "prompt" text;

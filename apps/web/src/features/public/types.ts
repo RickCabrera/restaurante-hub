@@ -2,7 +2,7 @@
 import type { OrderStatus, OrderType, PaymentMethod } from '@rh/shared';
 
 export interface PubModifier { id: string; name: string; priceCents: number; available: boolean; sortOrder: number }
-export interface PubModifierGroup { id: string; name: string; minSelect: number; maxSelect: number; sortOrder: number; modifiers: PubModifier[] }
+export interface PubModifierGroup { id: string; name: string; prompt?: string | null; minSelect: number; maxSelect: number; sortOrder: number; modifiers: PubModifier[] }
 export interface PubProduct {
   id: string;
   categoryId: string;

@@ -102,6 +102,7 @@ export const ModifierSchema = z.object({
 export const ModifierGroupSchema = z
   .object({
     name: z.string().trim().min(1).max(80),
+    prompt: z.string().trim().max(120).nullable().optional(),
     minSelect: z.number().int().min(0).max(20).default(0),
     maxSelect: z.number().int().min(1).max(20).default(1),
     sortOrder: z.number().int().optional(),
@@ -111,6 +112,7 @@ export const ModifierGroupSchema = z
   .refine((g) => g.minSelect <= g.maxSelect, { message: 'El mínimo no puede ser mayor que el máximo' });
 export const ModifierGroupPatchSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
+  prompt: z.string().trim().max(120).nullable().optional(),
   minSelect: z.number().int().min(0).max(20).optional(),
   maxSelect: z.number().int().min(1).max(20).optional(),
   sortOrder: z.number().int().optional(),

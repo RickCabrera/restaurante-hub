@@ -108,3 +108,13 @@ Notas para que Meta apruebe las plantillas:
 - El webhook valida `X-Hub-Signature-256` (HMAC-SHA256 del cuerpo crudo con `WHATSAPP_APP_SECRET`). Sin firma válida responde 403.
 - Los mensajes se deduplican por `waMessageId`. Si Meta reintenta un webhook, el mensaje no se procesa dos veces.
 - La API responde 200 de inmediato y procesa en la cola: con Redis usa BullMQ con reintentos, y sin Redis los procesa en el mismo proceso.
+
+## Menú detallado (opciones por platillo)
+
+Se configura en **Menú → Modificadores** y se asigna a cada producto:
+
+- **Grupo** (p. ej. *Relleno*): mínimo/máximo de opciones (obligatorio, opcional, hasta N extras) y una **pregunta para el cliente** opcional (p. ej. "¿De qué la quieres?").
+- **Opciones** con precio extra opcional y disponibilidad (se pueden agotar al momento).
+- Si un grupo opcional se salta, el bot ofrece "Sin <grupo>" (p. ej. *Sin crema*).
+- Grupos con más de 10 opciones se paginan con "Ver más opciones…" (límite de WhatsApp: 10 filas por lista).
+- Antes de la cantidad el bot muestra el resumen de lo elegido y acepta una **indicación libre** ("sin cebolla", "bien doradita", o "2 sin cebolla"). La indicación viaja en la línea del pedido y se imprime en la comanda de cocina / aparece en la pantalla de cocina.

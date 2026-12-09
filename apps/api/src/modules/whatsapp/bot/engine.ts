@@ -4,7 +4,7 @@
 import { formatMoney, lineTotalCents, PaymentMethodLabel } from '@rh/shared';
 import type { CartLineInput, PaymentMethod } from '@rh/shared';
 import type { OutgoingWa } from '../../../whatsapp/client/whatsapp.client';
-import type { MenuCategory, MenuModifierGroup, MenuProduct } from '../../delivery/menu/menu.service';
+import type { MenuCategory, MenuModifier, MenuModifierGroup, MenuProduct } from '../../delivery/menu/menu.service';
 import {
   BotContext, BotDeps, BotEffects, BotResult, BotState, CartItem, CartMod, CoverageInfo, Inbound,
 } from './types';
@@ -90,6 +90,29 @@ export function choice(inb: Inbound, ctx: BotContext): string | null {
   return null;
 }
 
+const NUM_WORDS: Record<string, number> = { un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, docena: 12 };
+
+/**
+ * Cantidad + indicación en texto libre: "3", "dos", "2 sin cebolla", "sin cebolla porfa".
+ * La indicación solo se toma si tiene letras (≥3) y no es un número.
+ */
+export function parseQtyAndNote(text: string): { qty: number | null; note: string | null } {
+  const raw = text.trim().replace(/\s+/g, ' ').slice(0, 160);
+  const first = norm(raw.split(' ')[0] ?? '');
+  let qty: number | null = null;
+  let rest = raw;
+  if (/^\d{1,3}$/.test(first) || NUM_WORDS[first] !== undefined) {
+    // "2 sin cebolla", "dos con salsa aparte"
+    qty = /^\d+$/.test(first) ? Number(first) || null : NUM_WORDS[first];
+    rest = raw.split(' ').slice(1).join(' ').replace(/^(x|pz|pzs|piezas?|[oó]rdenes?|de|,|-)\s*/i, '').trim();
+  } else {
+    const d = raw.match(/\b(\d{1,3})\b/);
+    if (d) return { qty: Number(d[1]) || null, note: null }; // "quiero 2" (como antes)
+  }
+  const note = rest && /[a-zñáéíóú]{3,}/i.test(rest) ? rest.slice(0, 140) : null;
+  return { qty, note };
+}
+
 const toLines = (cart: CartItem[]): CartLineInput[] =>
   cart.map((i) => ({ productId: i.productId, quantity: i.quantity, modifiers: i.modifiers.map((m) => ({ modifierId: m.modifierId, quantity: 1 })), note: i.note ?? undefined }));
 
@@ -100,7 +123,7 @@ export function cartText(cart: CartItem[]): string {
   return cart
     .map((i) => {
       const mods = i.modifiers.length ? ` (${i.modifiers.map((m) => m.name).join(', ')})` : '';
-      return `• ${i.quantity}× ${i.name}${mods} — ${money(itemTotal(i))}`;
+      return `• ${i.quantity}× ${i.name}${mods} — ${money(itemTotal(i))}${i.note ? `\n   📝 ${i.note}` : ''}`;
     })
     .join('\n');
 }
@@ -235,27 +258,52 @@ export async function runBot(state: BotState, context: BotContext, inbound: Inbo
       }
       const selectedInGroup = pend.selected.filter((id) => mods.some((m) => m.id === id));
       const remaining = mods.filter((m) => !selectedInGroup.includes(m.id));
-      if (g.maxSelect <= 1) {
-        const opts: { id: string; title: string; description?: string }[] = mods.map((m) => ({ id: `mod:${m.id}`, title: m.name, description: m.priceCents ? `+${money(m.priceCents)}` : undefined }));
-        if (g.minSelect === 0) opts.push({ id: 'mod:skip', title: 'Sin ' + g.name.toLowerCase(), description: undefined });
-        const body = `${prefix ? prefix + '\n\n' : ''}*${p.name}*\nElige ${g.name.toLowerCase()}:`;
-        out.choose(body, opts.slice(0, 10).map((o) => (o.description ? o : { id: o.id, title: o.title })), 'Ver opciones');
+      const single = g.maxSelect <= 1;
+      const pool = single ? mods : remaining;
+      const row = (m: MenuModifier) => ({ id: `mod:${m.id}`, title: m.name, description: m.priceCents ? `+${money(m.priceCents)}` : undefined });
+      // opciones fijas al final (Sin…/Listo); WhatsApp admite 10 filas por lista
+      const chosen = pend.modifiers.filter((m) => selectedInGroup.includes(m.modifierId));
+      const tail: { id: string; title: string; description?: string }[] = [];
+      if (single) {
+        if (g.minSelect === 0) tail.push({ id: 'mod:skip', title: 'Sin ' + g.name.toLowerCase() });
       } else {
-        const chosen = pend.modifiers.filter((m) => selectedInGroup.includes(m.modifierId));
+        tail.push({ id: 'mod:done', title: chosen.length ? '✅ Listo' : g.minSelect === 0 ? 'Sin ' + g.name.toLowerCase() : '✅ Listo' });
+      }
+      const room = 10 - tail.length;
+      let page = pend.modPage ?? 0;
+      let opts: { id: string; title: string; description?: string }[];
+      if (pool.length <= room) {
+        opts = [...pool.map(row), ...tail];
+      } else {
+        const per = room - 1; // deja espacio para "Ver más"
+        const pages = Math.ceil(pool.length / per);
+        if (page >= pages) page = 0;
+        pend.modPage = page;
+        opts = [...pool.slice(page * per, page * per + per).map(row), { id: 'mod:more', title: 'Ver más opciones…', description: `Página ${page + 1} de ${pages}` }, ...tail];
+      }
+      const ask = g.prompt?.trim() || (single ? `Elige ${g.name.toLowerCase()}:` : '');
+      const pre = prefix ? prefix + '\n\n' : '';
+      let body: string;
+      if (single) {
+        body = `${pre}*${p.name}*\n${ask}`;
+      } else {
         const head = chosen.length ? `Llevas: ${chosen.map((m) => m.name).join(', ')}.` : '';
         const need = g.minSelect > 0 ? ` (mínimo ${g.minSelect}, máximo ${g.maxSelect})` : ` (hasta ${g.maxSelect})`;
-        const opts = remaining.slice(0, 9).map((m) => ({ id: `mod:${m.id}`, title: m.name, description: m.priceCents ? `+${money(m.priceCents)}` : undefined }));
-        opts.push({ id: 'mod:done', title: chosen.length ? '✅ Listo' : g.minSelect === 0 ? 'Sin ' + g.name.toLowerCase() : '✅ Listo', description: undefined });
-        const body = `${prefix ? prefix + '\n\n' : ''}*${p.name}*\n${g.name}${need}. ${head}`.trim();
-        out.choose(body, opts.map((o) => (o.description ? o : { id: o.id, title: o.title })), 'Ver opciones');
+        body = `${pre}*${p.name}*\n${ask ? ask + '\n' : ''}${g.name}${need}. ${head}`.trim();
       }
+      out.choose(body, opts.map((o) => (o.description ? o : { id: o.id, title: o.title })), 'Ver opciones');
       return BotState.MODIFIERS;
     }
     return askQuantity(p);
   };
 
   const askQuantity = (p: { name: string }): BotState => {
-    out.buttons(`¿Cuántas *${p.name}* quieres? (o escribe otra cantidad)`, [
+    const pend = ctx.pending;
+    const lines: string[] = [];
+    if (pend?.modifiers.length) lines.push(`*${p.name}*: ${pend.modifiers.map((m) => m.name).join(', ')}`);
+    if (pend?.note) lines.push(`📝 ${pend.note}`);
+    const hint = pend?.note ? '' : '\n_¿Alguna indicación? Escríbela (ej. *sin cebolla*) o elige la cantidad._';
+    out.buttons(`${lines.length ? lines.join('\n') + '\n\n' : ''}¿Cuántas *${p.name}* quieres? (o escribe otra cantidad)${hint}`, [
       { id: 'q:1', title: '1' },
       { id: 'q:2', title: '2' },
       { id: 'q:3', title: '3' },
@@ -696,11 +744,15 @@ export async function runBot(state: BotState, context: BotContext, inbound: Inbo
         }
         const mods = availableGroupMods(g);
         const inGroup = () => pend.selected.filter((id) => mods.some((m) => m.id === id)).length;
-        if (pick === 'mod:skip' || pick === 'mod:done') {
+        if (pick === 'mod:more') {
+          pend.modPage = (pend.modPage ?? 0) + 1;
+          next = await askModifiers();
+        } else if (pick === 'mod:skip' || pick === 'mod:done') {
           if (inGroup() < g.minSelect) {
             next = await askModifiers(`Elige al menos ${g.minSelect} ${g.minSelect === 1 ? 'opción' : 'opciones'} de ${g.name.toLowerCase()} 🙏`);
           } else {
             pend.groupIndex++;
+            pend.modPage = 0;
             next = await askModifiers();
           }
         } else if (pick?.startsWith('mod:')) {
@@ -713,7 +765,10 @@ export async function runBot(state: BotState, context: BotContext, inbound: Inbo
             pend.selected.push(m.id);
             pend.modifiers.push({ modifierId: m.id, name: m.name, priceCents: m.priceCents } as CartMod);
           }
-          if (g.maxSelect <= 1 || inGroup() >= g.maxSelect) pend.groupIndex++;
+          if (g.maxSelect <= 1 || inGroup() >= g.maxSelect) {
+            pend.groupIndex++;
+            pend.modPage = 0;
+          }
           next = await askModifiers();
         } else {
           next = await askModifiers(unknown());
@@ -723,10 +778,12 @@ export async function runBot(state: BotState, context: BotContext, inbound: Inbo
 
       case BotState.QUANTITY: {
         let qty: number | null = null;
+        let noteText: string | null = null;
         if (pick?.startsWith('q:')) qty = Number(pick.slice(2));
         else if (inbound.kind === 'text') {
-          const n = Number(norm(inbound.text).replace(/[^0-9]/g, ''));
-          if (Number.isInteger(n) && n >= 1) qty = n;
+          const parsed = parseQtyAndNote(inbound.text);
+          qty = parsed.qty;
+          noteText = parsed.note;
         }
         const pend = ctx.pending;
         const p = pend ? await findProduct(pend.productId) : null;
@@ -734,19 +791,25 @@ export async function runBot(state: BotState, context: BotContext, inbound: Inbo
           next = await askCategory();
           break;
         }
+        if (noteText) pend.note = noteText;
+        if (!qty && noteText) {
+          out.text(`📝 Anotado: _${noteText}_`);
+          next = askQuantity(p);
+          break;
+        }
         if (!qty || qty > 50) {
           out.text(qty && qty > 50 ? 'Para pedidos de más de 50 piezas escríbenos *asesor* 🙏' : unknown('Escribe un número, por ejemplo 4'));
           next = askQuantity(p);
           break;
         }
-        const item: CartItem = { productId: p.id, name: p.name, unitPriceCents: p.priceCents, quantity: qty, modifiers: pend.modifiers };
+        const item: CartItem = { productId: p.id, name: p.name, unitPriceCents: p.priceCents, quantity: qty, modifiers: pend.modifiers, ...(pend.note ? { note: pend.note } : {}) };
         const cart = [...(ctx.cart ?? [])];
         const ex = cart.find((i) => sameItem(i, item));
         if (ex) ex.quantity += qty;
         else cart.push(item);
         ctx.cart = cart;
         ctx.pending = undefined;
-        next = showCart(`✅ Agregado: ${qty}× ${p.name}`);
+        next = showCart(`✅ Agregado: ${qty}× ${p.name}${item.note ? ` (${item.note})` : ''}`);
         break;
       }
 

@@ -61,7 +61,7 @@ export interface BotContext {
   cart?: CartItem[];
   categoryId?: string;
   page?: number;
-  pending?: { productId: string; groupIndex: number; selected: string[]; modifiers: CartMod[] };
+  pending?: { productId: string; groupIndex: number; selected: string[]; modifiers: CartMod[]; /** página de opciones del grupo actual */ modPage?: number; /** indicación libre ("sin cebolla") */ note?: string | null };
   address?: BotAddress | null;
   candidate?: BotAddress | null;
   coverage?: { zoneName: string; feeCents: number; etaMinutes: number; minOrderCents: number; freeFromCents: number | null } | null;

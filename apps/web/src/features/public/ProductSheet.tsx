@@ -119,7 +119,7 @@ export function ProductSheet({
             <section key={g.id} id={`grp-${g.id}`} className="mt-6">
               <div className={clsx('sticky -top-px z-[1] -mx-5 flex items-center justify-between gap-2 bg-surface-raised/95 px-5 py-2 backdrop-blur', bad && 'animate-pop')}>
                 <div>
-                  <h3 className="font-semibold">{g.name}</h3>
+                  <h3 className="font-semibold">{g.name}</h3>{g.prompt && <p className="text-sm text-ink-soft">{g.prompt}</p>}
                   <p className={clsx('text-xs', bad ? 'font-semibold text-danger' : 'text-ink-mute')}>
                     {rule.text}
                     {g.maxSelect > 1 && count > 0 && ` · ${count} de ${g.maxSelect}`}

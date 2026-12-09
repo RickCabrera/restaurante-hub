@@ -15,7 +15,7 @@ import type { CatalogProduct, MenuChannel } from '../promotions/pricing';
 
 export interface MenuModifier { id: string; name: string; priceCents: number; available: boolean; sortOrder: number }
 export interface MenuModifierGroup {
-  id: string; name: string; minSelect: number; maxSelect: number; sortOrder: number; modifiers: MenuModifier[];
+  id: string; name: string; prompt?: string | null; minSelect: number; maxSelect: number; sortOrder: number; modifiers: MenuModifier[];
 }
 export interface MenuProduct {
   id: string;
@@ -96,6 +96,7 @@ export class MenuService {
           modifierGroups: p.modifierGroups.map((pg) => ({
             id: pg.group.id,
             name: pg.group.name,
+            prompt: pg.group.prompt ?? null,
             minSelect: pg.group.minSelect,
             maxSelect: pg.group.maxSelect,
             sortOrder: pg.sortOrder,

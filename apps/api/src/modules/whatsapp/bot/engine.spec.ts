@@ -1,7 +1,7 @@
 import type { OutgoingWa } from '../../../whatsapp/client/whatsapp.client';
 import type { MenuCategory } from '../../delivery/menu/menu.service';
 import type { QuoteResult } from '../../delivery/promotions/pricing';
-import { choice, norm, parseAmount, runBot } from './engine';
+import { choice, norm, parseAmount, parseQtyAndNote, runBot } from './engine';
 import { BotContext, BotCreateInput, BotDeps, BotQuoteInput, BotState, CoverageInfo, Inbound, LastOrderSummary, SavedAddress } from './types';
 
 // ------------------------------------------------------------------ fakes
@@ -558,5 +558,94 @@ describe('bot — errores al confirmar', () => {
     await c.send('asdf');
     expect(c.state).toBe(BotState.ORDER_TYPE);
     expect(c.text()).toContain('No te entendí');
+  });
+});
+
+// ------------------------------------------------------------------ menú detallado (empanadas)
+const EMPANADAS: MenuCategory[] = [
+  {
+    id: 'cat-emp', name: 'Empanadas', description: null, imageUrl: null, sortOrder: 1,
+    products: [
+      {
+        id: 'emp', categoryId: 'cat-emp', name: 'Empanada', description: null, imageUrl: null, priceCents: 3500, available: true, productionAreaId: null, sortOrder: 1,
+        modifierGroups: [
+          { id: 'g-rell', name: 'Relleno', prompt: '¿De qué la quieres?', minSelect: 1, maxSelect: 1, sortOrder: 1, modifiers: Array.from({ length: 12 }, (_, i) => (
+            { id: `r${i + 1}`, name: i === 0 ? 'Queso' : i === 1 ? 'Pollo' : `Relleno ${i + 1}`, priceCents: i === 1 ? 500 : 0, available: true, sortOrder: i }
+          )) },
+          { id: 'g-crema', name: 'Crema', prompt: '¿Con crema?', minSelect: 0, maxSelect: 1, sortOrder: 2, modifiers: [
+            { id: 'c-si', name: 'Con crema', priceCents: 0, available: true, sortOrder: 1 },
+          ] },
+          { id: 'g-top', name: 'Por encima', minSelect: 0, maxSelect: 2, sortOrder: 3, modifiers: [
+            { id: 't-queso', name: 'Queso', priceCents: 0, available: true, sortOrder: 1 },
+            { id: 't-salsa', name: 'Salsa', priceCents: 0, available: true, sortOrder: 2 },
+          ] },
+        ],
+      },
+    ],
+  },
+];
+
+describe('bot — menú detallado (preguntas, páginas, indicaciones)', () => {
+  const start = async () => {
+    const { deps } = fakeDeps();
+    deps.menu = async () => EMPANADAS;
+    const c = new Chat(deps);
+    c.state = BotState.CATEGORY;
+    c.ctx = { orderType: 'PASAR_A_RECOGER', cart: [] };
+    await c.list('c:cat-emp');
+    await c.list('p:emp');
+    return c;
+  };
+
+  it('usa la pregunta configurada y pagina más de 10 opciones', async () => {
+    const c = await start();
+    expect(c.text()).toContain('¿De qué la quieres?');
+    let ids = c.ids();
+    expect(ids.length).toBeLessThanOrEqual(10);
+    expect(ids).toContain('mod:more');
+    expect(ids).toContain('mod:r1');
+    await c.list('mod:more');
+    ids = c.ids();
+    expect(ids).toContain('mod:r12');
+    expect(ids).not.toContain('mod:r1');
+    await c.list('mod:more'); // vuelve a la primera página
+    expect(c.ids()).toContain('mod:r1');
+    await c.list('mod:r2'); // Pollo
+    expect(c.text()).toContain('¿Con crema?');
+    expect(c.ids()).toEqual(['mod:c-si', 'mod:skip']);
+  });
+
+  it('resume opciones, toma indicación libre y la manda en la línea del pedido', async () => {
+    const c = await start();
+    await c.list('mod:r1'); // Queso
+    await c.btn('mod:skip'); // sin crema
+    await c.btn('mod:t-salsa');
+    await c.btn('mod:done');
+    expect(c.state).toBe(BotState.QUANTITY);
+    expect(c.text()).toContain('Queso, Salsa');
+    await c.send('bien doradita por favor');
+    expect(c.state).toBe(BotState.QUANTITY);
+    expect(c.text()).toContain('Anotado');
+    await c.btn('q:3');
+    expect(c.ctx.cart?.[0]).toMatchObject({ quantity: 3, note: 'bien doradita por favor', modifiers: [{ modifierId: 'r1' }, { modifierId: 't-salsa' }] });
+    expect(c.text()).toContain('📝 bien doradita por favor');
+  });
+
+  it('"2 sin cebolla" toma cantidad e indicación de una vez', async () => {
+    const c = await start();
+    await c.list('mod:r1');
+    await c.btn('mod:c-si');
+    await c.btn('mod:done');
+    await c.send('2 sin cebolla');
+    expect(c.ctx.cart?.[0]).toMatchObject({ quantity: 2, note: 'sin cebolla' });
+  });
+
+  it('parseQtyAndNote', () => {
+    expect(parseQtyAndNote('3')).toEqual({ qty: 3, note: null });
+    expect(parseQtyAndNote('dos')).toEqual({ qty: 2, note: null });
+    expect(parseQtyAndNote('Otra cantidad: 4')).toEqual({ qty: 4, note: null });
+    expect(parseQtyAndNote('2 piezas sin cebolla')).toEqual({ qty: 2, note: 'sin cebolla' });
+    expect(parseQtyAndNote('sin picante')).toEqual({ qty: null, note: 'sin picante' });
+    expect(parseQtyAndNote('ok')).toEqual({ qty: null, note: null });
   });
 });

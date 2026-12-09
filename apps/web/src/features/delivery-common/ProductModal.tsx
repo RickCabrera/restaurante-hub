@@ -125,7 +125,7 @@ export function ProductModal({
           return (
             <section key={g.id}>
               <div className="mb-2 flex items-baseline justify-between gap-2">
-                <h3 className="font-semibold">{g.name}</h3>
+                <h3 className="font-semibold">{g.name}</h3>{g.prompt && <p className="text-sm text-ink-soft">{g.prompt}</p>}
                 <span className={clsx('text-xs font-medium', bad ? 'text-danger' : g.minSelect > 0 ? 'text-brand' : 'text-ink-mute')}>
                   {groupRuleText(g)}{g.maxSelect > 1 && ` · ${cur.length}/${g.maxSelect}`}
                 </span>

@@ -49,6 +49,8 @@ export const modifierGroups = pgTable('modifier_group', {
   id: id(),
   businessId: fk().notNull().references(() => businesses.id, { onDelete: 'cascade' }),
   name: text().notNull(),
+  /** pregunta que ve el cliente (WhatsApp / web), p. ej. "¿De qué la quieres?" */
+  prompt: text(),
   minSelect: integer().notNull().default(0),
   maxSelect: integer().notNull().default(1),
   sortOrder: integer().notNull().default(0),

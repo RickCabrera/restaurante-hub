@@ -75,7 +75,7 @@ export interface OrderView {
 }
 
 export interface MenuModifier { id: string; name: string; priceCents: number; available: boolean; sortOrder: number; groupId?: string }
-export interface MenuModifierGroup { id: string; name: string; minSelect: number; maxSelect: number; sortOrder: number; modifiers: MenuModifier[] }
+export interface MenuModifierGroup { id: string; name: string; prompt?: string | null; minSelect: number; maxSelect: number; sortOrder: number; modifiers: MenuModifier[] }
 export interface MenuProduct {
   id: string;
   categoryId: string;
