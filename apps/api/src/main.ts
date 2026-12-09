@@ -27,9 +27,21 @@ async function bootstrap() {
   if (env.SERVE_WEB) {
     const dist = path.resolve(env.WEB_DIST_PATH ?? path.join(__dirname, '../../web/dist'));
     if (existsSync(dist)) {
-      app.use(express.static(dist, { maxAge: '1h', index: false }));
+      app.use(
+        express.static(dist, {
+          index: false,
+          setHeaders: (res, file) => {
+            // archivos con hash: para siempre; index.html y sw.js: siempre revisar (si no, se queda la versión vieja)
+            if (/[\\/]assets[\\/]/.test(file)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            else res.setHeader('Cache-Control', 'no-cache');
+          },
+        }),
+      );
       app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
         if (req.method !== 'GET' || req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/socket.io')) return next();
+        // un archivo que no existe (p. ej. de una versión anterior) es 404, no la página principal
+        if (req.path.startsWith('/assets/') || /\.[a-z0-9]{1,8}$/i.test(req.path)) return res.status(404).type('text/plain').send('No encontrado');
+        res.setHeader('Cache-Control', 'no-cache');
         res.sendFile(path.join(dist, 'index.html'));
       });
     }

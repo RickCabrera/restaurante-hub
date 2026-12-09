@@ -12,8 +12,23 @@ clientsClaim();
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
 
-// SPA: cualquier navegación sirve index.html (excepto API y archivos)
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//, /^\/uploads\//, /^\/socket\.io\//] }));
+// SPA: navegación con red primero (así siempre llega la versión publicada) y la copia guardada si no hay conexión
+const offlineIndex = createHandlerBoundToURL('/index.html');
+const freshIndex = new NetworkFirst({ cacheName: 'rh-pages', networkTimeoutSeconds: 4 });
+registerRoute(
+  new NavigationRoute(
+    async (opts) => {
+      try {
+        const r = await freshIndex.handle({ ...opts, request: new Request('/index.html', { credentials: 'same-origin' }) });
+        if (r && r.ok) return r;
+      } catch {
+        /* sin red */
+      }
+      return offlineIndex(opts);
+    },
+    { denylist: [/^\/api\//, /^\/uploads\//, /^\/socket\.io\//] },
+  ),
+);
 
 // Catálogo de la tablet y menú público: red primero, caché si no hay conexión
 registerRoute(
