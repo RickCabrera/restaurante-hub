@@ -3,6 +3,12 @@ import ReactDOM from 'react-dom/client';
 import 'leaflet/dist/leaflet.css';
 import '@/styles/index.css';
 import { App } from './App';
+import { reloadOnceForNewVersion } from './app/RouteError';
+
+// Vite avisa cuando un archivo de la versión anterior ya no existe en el servidor.
+window.addEventListener('vite:preloadError', (e) => {
+  if (reloadOnceForNewVersion()) e.preventDefault();
+});
 
 // Toma la versión nueva en cuanto se publica (tablets y pantallas que se quedan abiertas días).
 if ('serviceWorker' in navigator) {

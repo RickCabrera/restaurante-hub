@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { RouterProvider, createBrowserRouter } from 'react-router-dom';
+import { RouteError } from './app/RouteError';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/lib/query';
 import { routes } from '@/app/routes';
@@ -9,7 +10,7 @@ import { applyBrand } from '@/lib/theme';
 import { sounds } from '@/lib/sound';
 import { startPrintClient, stopPrintClient, keepAwake } from '@/platform';
 
-const router = createBrowserRouter(routes);
+const router = createBrowserRouter([{ errorElement: <RouteError />, children: routes }]);
 
 export function App() {
   const business = useAuth((s) => s.business);
