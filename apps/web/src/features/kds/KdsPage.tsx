@@ -141,7 +141,7 @@ function Board({ areaId, areaName, onChangeArea }: { areaId: string; areaName: s
     sounds.tap();
     patchLocal((gs) => gs.map((x) => (x.id === g.id && x.source === g.source ? { ...x, items: x.items.map((i) => (i.id === it.id ? { ...i, doneAt: done ? new Date().toISOString() : null } : i)) } : x)));
     try {
-      await api.post(`/kds/items/${done ? 'done' : 'undo'}`, { source: g.source, itemIds: [it.id] });
+      await api.post(`/kds/items/${done ? 'done' : 'undo'}`, { source: g.source, itemIds: [it.id] }, { query: { areaId } });
       if (done) offerUndo({ source: g.source, itemIds: [it.id], label: `${it.quantity}× ${it.name}` });
     } catch (e) {
       toast.fromError(e);
@@ -154,7 +154,7 @@ function Board({ areaId, areaName, onChangeArea }: { areaId: string; areaName: s
     const pending = g.items.filter((i) => !i.doneAt).map((i) => i.id);
     patchLocal((gs) => (showDone ? gs.map((x) => (x.id === g.id && x.source === g.source ? { ...x, items: x.items.map((i) => ({ ...i, doneAt: i.doneAt ?? new Date().toISOString() })) } : x)) : gs.filter((x) => !(x.id === g.id && x.source === g.source))));
     try {
-      await api.post(`/kds/groups/${g.source}/${g.id}/done`);
+      await api.post(`/kds/groups/${g.source}/${g.id}/done`, undefined, { query: { areaId } });
       if (pending.length) offerUndo({ source: g.source, itemIds: pending, label: `${g.folio} · ${g.label}` });
     } catch (e) {
       toast.fromError(e);
@@ -167,7 +167,7 @@ function Board({ areaId, areaName, onChangeArea }: { areaId: string; areaName: s
     const u = undo;
     setUndo(null);
     try {
-      await api.post('/kds/items/undo', { source: u.source, itemIds: u.itemIds });
+      await api.post('/kds/items/undo', { source: u.source, itemIds: u.itemIds }, { query: { areaId } });
       toast.info('Deshecho', u.label);
     } catch (e) {
       toast.fromError(e);

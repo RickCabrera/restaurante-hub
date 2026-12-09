@@ -289,7 +289,8 @@ export async function runBot(state: BotState, context: BotContext, inbound: Inbo
       } else {
         const head = chosen.length ? `Llevas: ${chosen.map((m) => m.name).join(', ')}.` : '';
         const need = g.minSelect > 0 ? ` (mínimo ${g.minSelect}, máximo ${g.maxSelect})` : ` (hasta ${g.maxSelect})`;
-        body = `${pre}*${p.name}*\n${ask ? ask + '\n' : ''}${g.name}${need}. ${head}`.trim();
+        // con pregunta propia no repetimos el nombre del grupo, solo la regla
+        body = `${pre}*${p.name}*\n${ask ? `${ask}${g.prompt?.includes(String(g.maxSelect)) ? '' : need}\n${head}` : `${g.name}${need}. ${head}`}`.trim();
       }
       out.choose(body, opts.map((o) => (o.description ? o : { id: o.id, title: o.title })), 'Ver opciones');
       return BotState.MODIFIERS;
@@ -436,7 +437,10 @@ export async function runBot(state: BotState, context: BotContext, inbound: Inbo
       }
     }
     const lines = q.lines
-      .map((l) => `• ${l.quantity}× ${l.name}${l.modifiers.length ? ` (${l.modifiers.map((m) => m.name).join(', ')})` : ''} — ${money(l.totalCents)}`)
+      .map((l, i) => {
+        const note = l.note || (ctx.cart?.[i]?.productId === l.productId ? ctx.cart[i].note : null);
+        return `• ${l.quantity}× ${l.name}${l.modifiers.length ? ` (${l.modifiers.map((m) => m.name).join(', ')})` : ''} — ${money(l.totalCents)}${note ? `\n   📝 ${note}` : ''}`;
+      })
       .join('\n');
     const parts = [
       prefix ?? '',

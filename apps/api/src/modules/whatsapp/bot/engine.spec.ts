@@ -649,3 +649,28 @@ describe('bot — menú detallado (preguntas, páginas, indicaciones)', () => {
     expect(parseQtyAndNote('ok')).toEqual({ qty: null, note: null });
   });
 });
+
+describe('bot — resumen final con indicaciones', () => {
+  it('muestra la indicación en el resumen antes de confirmar', async () => {
+    const { deps } = fakeDeps();
+    deps.menu = async () => EMPANADAS;
+    const c = new Chat(deps);
+    c.state = BotState.CATEGORY;
+    c.ctx = { orderType: 'PASAR_A_RECOGER', cart: [], name: 'Ana' };
+    await c.list('c:cat-emp');
+    await c.list('p:emp');
+    await c.list('mod:r1');
+    await c.btn('mod:skip');
+    await c.btn('mod:done');
+    await c.send('2 sin cebolla');
+    expect(c.state).toBe(BotState.CART);
+    await c.btn('cart:done');
+    for (let i = 0; i < 4 && c.state !== BotState.CONFIRM; i++) {
+      const ids = c.ids();
+      const pick = ids.find((x) => x.includes('EFECTIVO')) ?? ids.find((x) => x.includes('exact')) ?? ids[0];
+      await c.send({ kind: ids.length <= 3 ? 'button' : 'list', id: pick } as Inbound);
+    }
+    expect(c.state).toBe(BotState.CONFIRM);
+    expect(c.text()).toContain('📝 sin cebolla');
+  });
+});
