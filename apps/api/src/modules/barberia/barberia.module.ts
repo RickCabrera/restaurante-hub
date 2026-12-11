@@ -16,11 +16,33 @@ import { BarberiaGuard } from './auth/barberia-auth';
 import {
   BarberiaAgendaController, BarberiaAuthController, BarberiaCajaController, BarberiaConfigController, BarberiaHealthController, BarberiaWhatsappController,
 } from './barberia.controllers';
-import { asegurarDemo } from './demo/seed';
+import { asegurarDemo, reiniciarDemo } from './demo/seed';
+import { Cron } from '@nestjs/schedule';
+import { eq } from 'drizzle-orm';
+import { negocios } from './db/schema';
+
+/** Cada mañana regenera la agenda del negocio DEMO para que siempre tenga citas "de hoy" (los negocios reales no se tocan). */
+@Injectable()
+export class DemoDiaria {
+  private readonly log = new Logger('DemoDiaria');
+  constructor(@Inject(BDB) private readonly db: BDb) {}
+  @Cron('0 6 * * *', { timeZone: 'America/Mexico_City' })
+  async refrescar() {
+    if (process.env.NODE_ENV === 'test') return;
+    for (const n of await this.db.query.negocios.findMany({ where: eq(negocios.esDemo, true) })) {
+      try {
+        const r = await reiniciarDemo(this.db, n.id);
+        this.log.log(`Demo ${n.slug} regenerada: ${r.citas} citas, ${r.cobros} cobros`);
+      } catch (e) {
+        this.log.warn(`Demo ${n.slug}: ${(e as Error).message}`);
+      }
+    }
+  }
+}
 
 /** Módulo de la barbería: agenda, panel de turnos, caja/comisiones, bot de citas y recordatorios. */
 @Module({
-  providers: [barberiaDbProvider, NegocioService, AgendaService, CajaService, BarberiaWa, BarberiaBotService, RecordatoriosService, BarberiaGuard],
+  providers: [barberiaDbProvider, NegocioService, AgendaService, CajaService, BarberiaWa, BarberiaBotService, RecordatoriosService, BarberiaGuard, DemoDiaria],
   controllers: [BarberiaAuthController, BarberiaAgendaController, BarberiaCajaController, BarberiaConfigController, BarberiaWhatsappController],
   exports: [BDB, NegocioService, AgendaService, BarberiaWa],
 })
