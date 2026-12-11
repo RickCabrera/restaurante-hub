@@ -13,6 +13,8 @@ export interface InboundEvent {
   metaType: string;
   /** texto legible para historial */
   body: string;
+  /** payload del botón de respuesta rápida de una plantilla (type=button), si viene */
+  buttonPayload?: string | null;
   raw: unknown;
 }
 
@@ -50,6 +52,7 @@ export function parseMetaWebhook(body: any): WebhookEvent[] {
           inbound: parsed.inbound,
           metaType: String(m.type),
           body: parsed.body,
+          buttonPayload: m.type === 'button' ? (m.button?.payload ?? null) : null,
           raw: m,
         });
       }

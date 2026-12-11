@@ -9,6 +9,15 @@ async function main() {
   if (!url) throw new Error('DATABASE_URL no está definida');
   const pool = new Pool({ connectionString: url });
   const db = drizzle(pool);
+  if (process.env.APP_VERTICAL === 'barberia') {
+    // Servicio de barbería: SOLO su schema. Nunca aplica migraciones del restaurante (schema public).
+    const folder = path.resolve(__dirname, '../../drizzle-barberia');
+    console.log(`[migrate] barbería: aplicando migraciones desde ${folder} (schema barberia)`);
+    await migrate(db, { migrationsFolder: folder, migrationsSchema: 'barberia', migrationsTable: '__migraciones' });
+    console.log('[migrate] listo');
+    await pool.end();
+    return;
+  }
   const migrationsFolder = path.resolve(__dirname, '../../drizzle');
   console.log(`[migrate] aplicando migraciones desde ${migrationsFolder}`);
   await migrate(db, { migrationsFolder });
