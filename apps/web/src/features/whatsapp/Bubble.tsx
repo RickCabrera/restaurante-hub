@@ -41,6 +41,9 @@ const TEMPLATE_LABEL: Record<string, string> = {
   pedido_entregado: 'Pedido entregado',
   pedido_cancelado: 'Pedido cancelado',
   cupon_lealtad: 'Cupón de lealtad',
+  recordatorio_cita_dia: 'Recordatorio (día anterior)',
+  recordatorio_cita_2h: 'Recordatorio (2 horas antes)',
+  cita_agendada: 'Cita agendada',
 };
 
 export interface BubbleProps {
@@ -176,13 +179,37 @@ export function Bubble({ dir, at, status, body, out, location, replyTo, byHuman,
             <span className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-mute">
               <FileText className="h-3 w-3" /> Plantilla · {TEMPLATE_LABEL[out.name] ?? out.name}
             </span>
-            <span className="block space-y-0.5">
-              {out.params.map((p, i) => (
-                <span key={i} className="block"><WaText text={p} /></span>
-              ))}
-            </span>
+            {out.preview ? (
+              <WaText text={out.preview} />
+            ) : (
+              <span className="block space-y-0.5">
+                {out.params.map((p, i) => (
+                  <span key={i} className="block"><WaText text={p} /></span>
+                ))}
+              </span>
+            )}
           </span>
         );
+        if (out.quickReplies?.length) {
+          below = (
+            <div className={clsx('mt-1 grid gap-1', out.quickReplies.length === 2 ? 'grid-cols-2' : 'grid-cols-1')}>
+              {out.quickReplies.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  disabled={!interactive}
+                  onClick={() => onChoose?.('button', b.id, b.title)}
+                  className={clsx(
+                    'flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[var(--wa-bubble-out)] px-3 py-2 text-sm font-semibold text-[var(--wa-link)] shadow-sm',
+                    interactive ? 'hover:brightness-95 active:scale-[0.98]' : 'cursor-default',
+                  )}
+                >
+                  <Reply className="h-3.5 w-3.5" /> {b.title}
+                </button>
+              ))}
+            </div>
+          );
+        }
         break;
     }
   }

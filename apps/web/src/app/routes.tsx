@@ -29,8 +29,11 @@ import * as sales from '@/features/sales/routes';
 import * as printing from '@/features/printing/routes';
 import * as kds from '@/features/kds/routes';
 import * as pos from '@/features/pos/routes';
+import { barberiaRoutes, ES_BARBERIA } from '@/features/barberia/routes';
 
 function Home() {
+  // El servicio de barbería abre directo en su panel
+  if (ES_BARBERIA) return <Navigate to="/barberia" replace />;
   return <Navigate to={homePathFor()} replace />;
 }
 
@@ -40,6 +43,9 @@ export const routes: RouteObject[] = [
   { path: '/emparejar', element: <PairDevicePage /> },
   { path: '/servidor', element: <ServerSetupPage /> },
   { path: '/sin-acceso', element: <NoAccessPage /> },
+
+  // Barbería (agenda, caja, WhatsApp, reportes)
+  ...barberiaRoutes,
 
   // Panel de la dueña / administración (caja y mesero ven solo lo permitido por el menú y cada página)
   {
