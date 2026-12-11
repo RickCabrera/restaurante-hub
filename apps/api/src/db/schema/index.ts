@@ -4,3 +4,4 @@ export * from './requisitions';
 export * from './delivery';
 export * from './printing-pos';
 export * from './relations';
+export * from './barberia';

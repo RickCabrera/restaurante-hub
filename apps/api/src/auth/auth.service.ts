@@ -117,6 +117,7 @@ export class AuthService {
       id: business.id, name: business.name, slug: business.slug, logoUrl: business.logoUrl,
       primaryColor: business.primaryColor, accentColor: business.accentColor, timezone: business.timezone,
       currency: business.currency, modules: settings.modules, requirePin: settings.requirePin, tips: settings.tips,
+      tipoNegocio: business.tipoNegocio,
     };
     if (actor.kind === 'user') {
       const u = await this.db.query.users.findFirst({ where: eq(users.id, actor.userId) });

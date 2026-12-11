@@ -39,6 +39,8 @@ export const products = pgTable('product', {
 }, (t) => [index().on(t.businessId, t.categoryId)]);
 
 export const productBranches = pgTable('product_branch', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   productId: fk().notNull().references(() => products.id, { onDelete: 'cascade' }),
   branchId: fk().notNull().references(() => branches.id, { onDelete: 'cascade' }),
   priceCents: integer(),
@@ -57,6 +59,8 @@ export const modifierGroups = pgTable('modifier_group', {
 });
 
 export const modifiers = pgTable('modifier', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   id: id(),
   groupId: fk().notNull().references(() => modifierGroups.id, { onDelete: 'cascade' }),
   name: text().notNull(),
@@ -66,6 +70,8 @@ export const modifiers = pgTable('modifier', {
 });
 
 export const productModifierGroups = pgTable('product_modifier_group', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   productId: fk().notNull().references(() => products.id, { onDelete: 'cascade' }),
   groupId: fk().notNull().references(() => modifierGroups.id, { onDelete: 'cascade' }),
   sortOrder: integer().notNull().default(0),
@@ -86,6 +92,8 @@ export const customers = pgTable('customer', {
 }, (t) => [uniqueIndex().on(t.businessId, t.phone)]);
 
 export const addresses = pgTable('address', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   id: id(),
   customerId: fk().notNull().references(() => customers.id, { onDelete: 'cascade' }),
   label: text(),
@@ -104,6 +112,8 @@ export const addresses = pgTable('address', {
 export interface GeoPolygon { type: 'Polygon'; coordinates: number[][][] }
 
 export const deliveryZones = pgTable('delivery_zone', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   id: id(),
   branchId: fk().notNull().references(() => branches.id, { onDelete: 'cascade' }),
   name: text().notNull(),
@@ -175,6 +185,8 @@ export interface OrderItemModifier {
 }
 
 export const orderItems = pgTable('order_item', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   id: id(),
   orderId: fk().notNull().references(() => orders.id, { onDelete: 'cascade' }),
   productId: fk().notNull().references(() => products.id, { onDelete: 'restrict' }),
@@ -210,6 +222,8 @@ export const coupons = pgTable('coupon', {
 }, (t) => [uniqueIndex().on(t.businessId, t.code)]);
 
 export const couponUses = pgTable('coupon_use', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   id: id(),
   couponId: fk().notNull().references(() => coupons.id, { onDelete: 'cascade' }),
   customerId: fk().notNull().references(() => customers.id, { onDelete: 'cascade' }),
@@ -261,6 +275,8 @@ export const waConversations = pgTable('wa_conversation', {
 }, (t) => [uniqueIndex().on(t.businessId, t.phone)]);
 
 export const waMessages = pgTable('wa_message', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   id: id(),
   conversationId: fk().notNull().references(() => waConversations.id, { onDelete: 'cascade' }),
   direction: waDirectionEnum().notNull(),

@@ -266,8 +266,18 @@ function copiar(t: string) {
 
 function WhatsappInfo({ d }: { d: ConfigResp }) {
   const w = d.whatsapp;
+  const guardar = useGuardar();
+  const [pnid, setPnid] = useState(d.negocio.waPhoneNumberId ?? '');
   return (
     <div className="space-y-3">
+      <section className="card space-y-2 p-4 text-sm">
+        <p className="font-semibold">Número de este negocio</p>
+        <p className="text-ink-soft">El <b>Phone number ID</b> de Meta del WhatsApp de la barbería. Los mensajes que lleguen a ese número se atienden con este bot (la plataforma puede tener varios negocios, cada uno con su número).</p>
+        <div className="flex gap-2">
+          <input className="input h-10 flex-1" value={pnid} onChange={(e) => setPnid(e.target.value.replace(/\D/g, ''))} placeholder="Ej. 123456789012345" aria-label="Phone number ID" inputMode="numeric" />
+          <Button disabled={pnid === (d.negocio.waPhoneNumberId ?? '')} onClick={() => guardar(() => bapi.patch('/config/negocio', { waPhoneNumberId: pnid || null }))}>Guardar</Button>
+        </div>
+      </section>
       <section className="card space-y-2 p-4 text-sm">
         <p className="font-semibold">Conexión</p>
         <p>Estado: <b className={w.modo === 'conectado' ? 'text-ok' : 'text-warn'}>{w.modo === 'conectado' ? 'Conectado a Meta' : 'Simulador (falta el número)'}</b></p>

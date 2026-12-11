@@ -3,7 +3,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, desc, eq, gte, inArray, isNull, lt } from 'drizzle-orm';
 import { BDb, InjectBDb } from './db/barberia-db';
-import { barberos, cajas, Caja, citas, citaServicios, cobroLineas, cobros, movimientosCaja, productos, servicios } from './db/schema';
+import { barberos, cajas, Caja, citas, citaServicios, cobroLineas, cobros, movimientosCaja, productos, servicios, usuarios } from './db/schema';
 import { NegocioService } from './negocio.service';
 import { comisionLinea, reporteComisiones, totalesCobro, TipoComision } from './logic/comisiones';
 import { addDays, zoned } from './logic/tiempo';
@@ -27,14 +27,22 @@ export class CajaService {
   ) {}
 
   async abierta(nid: string) {
-    return (await this.db.query.cajas.findFirst({ where: and(eq(cajas.negocioId, nid), isNull(cajas.cerradaAt)), orderBy: [desc(cajas.abiertaAt)] })) ?? null;
+    const c = await this.db.query.cajas.findFirst({ where: and(eq(cajas.negocioId, nid), isNull(cajas.cerradaAt)), orderBy: [desc(cajas.abiertaAt)] });
+    return c ? (await this.conNombre([c]))[0] : null;
+  }
+
+  /** La caja guarda el id del usuario (núcleo); la pantalla muestra su nombre. */
+  private async conNombre<T extends { abiertaPor: string }>(rows: T[]): Promise<(T & { abiertaPorNombre: string })[]> {
+    const ids = [...new Set(rows.map((r) => r.abiertaPor))];
+    const us = ids.length ? await this.db.query.usuarios.findMany({ where: inArray(usuarios.id, ids), columns: { id: true, nombre: true } }) : [];
+    return rows.map((r) => ({ ...r, abiertaPorNombre: us.find((u) => u.id === r.abiertaPor)?.nombre ?? r.abiertaPor }));
   }
 
   async abrir(nid: string, s: SesionBarberia, fondoCents: number) {
     if (await this.abierta(nid)) throw new ConflictException('Ya hay una caja abierta');
     return this.db.transaction(async (tx) => {
       const folio = await this.negocio.folio(tx, nid, 'CAJ');
-      const [c] = await tx.insert(cajas).values({ negocioId: nid, folio, abiertaPor: s.nombre, fondoCents: Math.max(0, fondoCents) }).returning();
+      const [c] = await tx.insert(cajas).values({ negocioId: nid, folio, abiertaPor: s.sub, fondoCents: Math.max(0, fondoCents) }).returning();
       return c;
     });
   }
@@ -49,7 +57,7 @@ export class CajaService {
     const c = await this.getCaja(nid, id);
     if (c.cerradaAt) throw new ConflictException('La caja ya está cerrada');
     if (m.montoCents <= 0) throw new BadRequestException('El monto debe ser mayor a cero');
-    const [r] = await this.db.insert(movimientosCaja).values({ negocioId: nid, cajaId: id, tipo: m.tipo, montoCents: m.montoCents, motivo: m.motivo, usuario: s.nombre }).returning();
+    const [r] = await this.db.insert(movimientosCaja).values({ negocioId: nid, cajaId: id, tipo: m.tipo, montoCents: m.montoCents, motivo: m.motivo, usuario: s.sub }).returning();
     return r;
   }
 
@@ -173,7 +181,7 @@ export class CajaService {
   }
 
   async cortes(nid: string) {
-    return this.db.query.cajas.findMany({ where: eq(cajas.negocioId, nid), orderBy: [desc(cajas.abiertaAt)], limit: 30 });
+    return this.conNombre(await this.db.query.cajas.findMany({ where: eq(cajas.negocioId, nid), orderBy: [desc(cajas.abiertaAt)], limit: 30 }));
   }
 
   async cobrosDeCaja(nid: string, id: string) {

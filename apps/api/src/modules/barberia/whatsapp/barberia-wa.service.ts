@@ -51,13 +51,14 @@ export class BarberiaWa {
   }
 
   /** Envía y guarda en el historial. Nunca lanza: si Meta falla queda como `failed`. */
-  async enviar(n: Negocio, c: Conversacion, msg: OutgoingWa, opts: { porHumano?: boolean } = {}) {
+  /** opts.porHumano = id del usuario que respondió a mano */
+  async enviar(n: Negocio, c: Conversacion, msg: OutgoingWa, opts: { porHumano?: string | null } = {}) {
     const simulado = this.simulado(n);
     const [m] = await this.db
       .insert(mensajes)
       .values({
         negocioId: n.id, conversacionId: c.id, direccion: 'OUT', tipo: msg.kind, cuerpo: describeOutgoing(msg), payload: msg as never,
-        estado: simulado ? 'simulated' : 'queued', porHumano: !!opts.porHumano,
+        estado: simulado ? 'simulated' : 'queued', enviadoPor: opts.porHumano ?? null,
       })
       .returning();
     if (simulado) return m;
@@ -110,11 +111,12 @@ export class BarberiaWa {
   }
 
   async mensajes(convId: string, despuesDe?: Date | null) {
-    return this.db.query.mensajes.findMany({
+    const rows = await this.db.query.mensajes.findMany({
       where: and(eq(mensajes.conversacionId, convId), despuesDe ? gt(mensajes.createdAt, despuesDe) : undefined),
-      orderBy: [mensajes.createdAt],
+      orderBy: [desc(mensajes.createdAt)],
       limit: 300,
     });
+    return rows.reverse().map((m) => ({ ...m, cuerpo: m.cuerpo ?? '', porHumano: !!m.enviadoPor }));
   }
 
   async aviso(nid: string, a: { tipo: string; titulo: string; cuerpo?: string; conversacionId?: string | null; citaId?: string | null }) {

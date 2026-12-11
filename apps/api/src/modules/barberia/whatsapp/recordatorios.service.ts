@@ -5,7 +5,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { and, eq, gt, inArray, isNull, lt } from 'drizzle-orm';
 import { BDb, InjectBDb } from '../db/barberia-db';
-import { barberos, Cita, citas, clientes, Negocio } from '../db/schema';
+import { barberos, Cita, citas, clientes, negocios, Negocio } from '../db/schema';
 import { NegocioService } from '../negocio.service';
 import { BarberiaWa } from './barberia-wa.service';
 import { addDays, dateKey, diaLargo, horaTexto, localParts, zoned } from '../logic/tiempo';
@@ -55,7 +55,7 @@ export class RecordatoriosService {
     if (this.corriendo || process.env.NODE_ENV === 'test') return;
     this.corriendo = true;
     try {
-      for (const n of await this.db.query.negocios.findMany()) await this.revisar(n, new Date());
+      for (const n of await this.db.query.negocios.findMany({ where: eq(negocios.tipoNegocio, 'barberia') })) await this.revisar(n, new Date());
     } catch (e) {
       this.log.warn(`Recordatorios: ${(e as Error).message}`);
     } finally {

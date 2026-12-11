@@ -42,7 +42,7 @@ export interface Mensaje {
 }
 export type { OutgoingWa };
 
-export interface Caja { id: string; folio: string; abiertaPor: string; fondoCents: number; contadoCents: number | null; esperadoCents: number | null; diferenciaCents: number | null; abiertaAt: string; cerradaAt: string | null }
+export interface Caja { id: string; folio: string; abiertaPor: string; abiertaPorNombre?: string; fondoCents: number; contadoCents: number | null; esperadoCents: number | null; diferenciaCents: number | null; abiertaAt: string; cerradaAt: string | null }
 export interface FilaComision { barberoId: string; barbero: string; color: string; servicios: number; generadoCents: number; comisionCents: number; propinasCents: number; aPagarCents: number; comisionTipo: string; comisionValor: number }
 export interface ResumenCaja {
   caja: Caja; cobros: number; ventasCents: number; propinasCents: number; totalCents: number; serviciosCents: number; productosCents: number;

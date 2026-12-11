@@ -51,6 +51,18 @@ export const businesses = pgTable('business', {
   address: text(),
   settings: jsonb().$type<BusinessSettings>().notNull().default({}),
   folioCounters: jsonb().$type<Record<string, number>>().notNull().default({}),
+  // ---- Multi-giro (Fase 2) ----
+  /** restaurante | barberia | taller | consultorio | estetica (ver GIROS en @rh/shared) */
+  tipoNegocio: text().notNull().default('restaurante'),
+  /** phone_number_id de Meta: el enrutador de WhatsApp manda cada mensaje al negocio dueño del número */
+  waPhoneNumberId: text().unique(),
+  /** horario del local (informativo / bot). "0".."6" → tramos {de, a} */
+  horario: jsonb().$type<Record<string, { de: string; a: string }[]>>().notNull().default({}),
+  mapsUrl: text(),
+  /** configuración propia del giro (p. ej. reglas de agenda de la barbería) */
+  configGiro: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+  /** negocio de demostración (sus datos se pueden reiniciar) */
+  esDemo: boolean().notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -118,11 +130,15 @@ export const users = pgTable('app_user', {
 ]);
 
 export const userAreas = pgTable('user_area', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   userId: fk().notNull().references(() => users.id, { onDelete: 'cascade' }),
   areaId: fk().notNull().references(() => areas.id, { onDelete: 'cascade' }),
 }, (t) => [primaryKey({ columns: [t.userId, t.areaId] })]);
 
 export const refreshTokens = pgTable('refresh_token', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   id: id(),
   userId: fk().notNull().references(() => users.id, { onDelete: 'cascade' }),
   tokenHash: text().notNull().unique(),
@@ -175,6 +191,8 @@ export const auditLogs = pgTable('audit_log', {
 }, (t) => [index().on(t.businessId, t.createdAt), index().on(t.entity, t.entityId)]);
 
 export const pushSubscriptions = pgTable('push_subscription', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   id: id(),
   userId: fk().notNull().references(() => users.id, { onDelete: 'cascade' }),
   endpoint: text().notNull().unique(),

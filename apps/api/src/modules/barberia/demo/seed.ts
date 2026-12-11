@@ -12,6 +12,7 @@ import { tramosDelDia, traslapa, type EstadoCita } from '../logic/agenda';
 import { comisionLinea, type TipoComision } from '../logic/comisiones';
 import { addDays, addMin, dateKey, dowOf, zoned } from '../logic/tiempo';
 import { DEMO, type DemoConfig } from './demo-config';
+import { ROL_NUCLEO } from '../auth/barberia-auth';
 
 /** PRNG determinista (mismos datos en cada reinicio del mismo día). */
 function rng(seed: number) {
@@ -32,10 +33,13 @@ export async function asegurarDemo(db: BDb, cfg: DemoConfig = DEMO, now = new Da
       .values({
         nombre: cfg.negocio.nombre, slug: cfg.negocio.slug, logoUrl: cfg.negocio.logoUrl, colorPrimario: cfg.negocio.colorPrimario, colorAcento: cfg.negocio.colorAcento,
         telefono: cfg.negocio.telefono, direccion: cfg.negocio.direccion, mapsUrl: cfg.negocio.mapsUrl, horario: cfg.negocio.horario, config: cfg.negocio.config, esDemo: true,
+        tipoNegocio: 'barberia',
+        // los módulos del restaurante quedan apagados para este negocio
+        settings: { modules: { requisitions: false, delivery: false, pos: false } },
       })
       .returning();
     for (const u of cfg.usuarios) {
-      await tx.insert(usuarios).values({ negocioId: n.id, nombre: u.nombre, email: u.email, passwordHash: await bcrypt.hash(u.password, 10), rol: u.rol });
+      await tx.insert(usuarios).values({ negocioId: n.id, nombre: u.nombre, email: u.email, passwordHash: await bcrypt.hash(u.password, 10), rol: ROL_NUCLEO[u.rol] });
     }
     await sembrarCatalogo(tx, n.id, cfg);
     return n;
@@ -106,6 +110,8 @@ async function generarMovimiento(db: BDb, n: Negocio, cfg: DemoConfig, now: Date
   let nCitas = 0;
   let nCobros = 0;
 
+  const cajero = (await db.query.usuarios.findFirst({ where: and(eq(usuarios.negocioId, n.id), eq(usuarios.rol, 'CASHIER')) })) ?? (await db.query.usuarios.findFirst({ where: eq(usuarios.negocioId, n.id) }));
+  const cajeroId = cajero?.id ?? 'sistema';
   await db.transaction(async (tx) => {
     // Clientes
     const cls = await tx
@@ -151,7 +157,7 @@ async function generarMovimiento(db: BDb, n: Negocio, cfg: DemoConfig, now: Date
         .values({
           negocioId: n.id, folio: await folio(tx, n, 'COB', cont), cajaId, citaId: cita.c.id, clienteId: cita.c.clienteId, subtotalCents: subtotal, propinaCents: propina,
           propinaBarberoId: propina ? b.id : null, totalCents: subtotal + propina, metodo, recibidoCents: metodo === 'EFECTIVO' ? subtotal + propina : null, cambioCents: metodo === 'EFECTIVO' ? 0 : null,
-          cobradoPor: 'Recepción', createdAt: cuando,
+          cobradoPor: cajero?.nombre ?? 'Recepción', createdAt: cuando,
         })
         .returning();
       await tx.insert(cobroLineas).values(
@@ -191,7 +197,7 @@ async function generarMovimiento(db: BDb, n: Negocio, cfg: DemoConfig, now: Date
       const dia = addDays(hoy, -d);
       if (!bs.some((b) => tramosDelDia(b.horario, dia, tz).length)) continue;
       const apertura = zoned(dia, '09:30', tz);
-      const [caja] = await tx.insert(cajas).values({ negocioId: n.id, folio: await folio(tx, n, 'CAJ', cont), abiertaPor: 'Recepción', fondoCents: 50000, abiertaAt: apertura }).returning();
+      const [caja] = await tx.insert(cajas).values({ negocioId: n.id, folio: await folio(tx, n, 'CAJ', cont), abiertaPor: cajeroId, fondoCents: 50000, abiertaAt: apertura }).returning();
       let efectivo = 0;
       for (const b of bs) {
         await llenarDia(dia, b, () => (rand() < 0.72 ? (rand() < 0.08 ? 'NO_SE_PRESENTO' : rand() < 0.06 ? 'CANCELADA' : 'COMPLETADA') : null), async (x) => {
@@ -206,7 +212,7 @@ async function generarMovimiento(db: BDb, n: Negocio, cfg: DemoConfig, now: Date
     }
 
     // Hoy: caja abierta y agenda viva
-    const [cajaHoy] = await tx.insert(cajas).values({ negocioId: n.id, folio: await folio(tx, n, 'CAJ', cont), abiertaPor: 'Recepción', fondoCents: 50000, abiertaAt: zoned(hoy, '09:30', tz) }).returning();
+    const [cajaHoy] = await tx.insert(cajas).values({ negocioId: n.id, folio: await folio(tx, n, 'CAJ', cont), abiertaPor: cajeroId, fondoCents: 50000, abiertaAt: zoned(hoy, '09:30', tz) }).returning();
     let sinCobrar = 0;
     for (const b of bs) {
       let enCurso = false;

@@ -20,10 +20,10 @@ const EnvSchema = z.object({
   CORS_ORIGINS: z.string().default('*'),
   /** Slug del negocio por defecto (instalaciones de un solo restaurante) */
   DEFAULT_BUSINESS_SLUG: z.string().default('demo'),
-  /** Giro que atiende este servicio: restaurante (default) | barberia (servicio de la demo de barbería) */
-  APP_VERTICAL: z.enum(['restaurante', 'barberia']).default('restaurante'),
-  /** Slug del negocio de barbería por defecto (servicio de barbería) */
+  /** Slug de la barbería por defecto (pantalla de login /barberia/login sin ?negocio=) */
   BARBERIA_SLUG: z.string().default('barberia-demo'),
+  /** true: crea la barbería demo al arrancar si no existe */
+  BARBERIA_DEMO: bool.default(false),
   /** Sirve la app web compilada desde la API (un solo servicio en Railway) */
   SERVE_WEB: bool.default(false),
   WEB_DIST_PATH: z.string().optional(),

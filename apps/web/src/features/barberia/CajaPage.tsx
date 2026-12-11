@@ -40,7 +40,7 @@ export function CajaPage() {
       <div className="flex flex-wrap items-center gap-2">
         <div>
           <h1 className="text-xl font-bold">Caja</h1>
-          <p className="text-xs text-ink-mute">{abierta.folio} · abierta {fmtDateTime(abierta.abiertaAt)} por {abierta.abiertaPor}</p>
+          <p className="text-xs text-ink-mute">{abierta.folio} · abierta {fmtDateTime(abierta.abiertaAt)} por {abierta.abiertaPorNombre ?? abierta.abiertaPor}</p>
         </div>
         <div className="ml-auto flex flex-wrap gap-2">
           <Button variant="outline" icon={<ShoppingBag className="h-4 w-4" />} onClick={() => setCobrar('venta')}>Venta sin cita</Button>

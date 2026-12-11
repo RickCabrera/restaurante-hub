@@ -66,8 +66,7 @@ export async function ensureOwner(databaseUrl: string, input: OwnerInput) {
 
 if (require.main === module) {
   const e = process.env;
-  // El servicio de barbería crea su negocio demo al arrancar (schema barberia); nunca toca el restaurante.
-  if (e.APP_VERTICAL === 'barberia' || !e.DATABASE_URL || !e.BOOTSTRAP_OWNER_EMAIL || !e.BOOTSTRAP_OWNER_PASSWORD) {
+  if (!e.DATABASE_URL || !e.BOOTSTRAP_OWNER_EMAIL || !e.BOOTSTRAP_OWNER_PASSWORD) {
     process.exit(0); // nada que hacer
   }
   ensureOwner(e.DATABASE_URL, {

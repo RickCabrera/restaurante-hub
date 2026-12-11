@@ -9,6 +9,7 @@ import { StorageService } from '../storage/storage.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { WhatsappClient } from '../whatsapp/client/whatsapp.client';
 import { BackupService } from '../backup/backup.service';
+import { WaRouter } from '../whatsapp/router/wa-router.service';
 
 /**
  * Servicios transversales disponibles en toda la API sin importar módulos:
@@ -18,11 +19,11 @@ import { BackupService } from '../backup/backup.service';
 @Module({
   providers: [
     TokenService, SettingsService, AuditService, RealtimeService, RealtimeGateway,
-    JobsService, StorageService, NotificationsService, WhatsappClient, BackupService,
+    JobsService, StorageService, NotificationsService, WhatsappClient, BackupService, WaRouter,
   ],
   exports: [
     TokenService, SettingsService, AuditService, RealtimeService,
-    JobsService, StorageService, NotificationsService, WhatsappClient,
+    JobsService, StorageService, NotificationsService, WhatsappClient, WaRouter,
   ],
 })
 export class CoreModule {}

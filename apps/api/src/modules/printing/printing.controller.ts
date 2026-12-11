@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query
 import { z } from 'zod';
 import { PrinterSchema, PrinterDto, PrintJobKind } from '@rh/shared';
 import type { PrintDocument, ShoppingListTicketData } from '@rh/printing';
-import { AllowDevice, Audit, CurrentActor, Roles } from '../../common/decorators';
+import { AllowDevice, Audit, CurrentActor, RequiresGiroModule, Roles } from '../../common/decorators';
 import { ZodPipe, zbody } from '../../common/pipes/zod.pipe';
 import type { Actor } from '../../common/actor';
 import { PrintingService } from './printing.service';
@@ -176,6 +176,7 @@ export class PrintingController {
 // =====================================================================
 const KdsDoneSchema = z.object({ source: z.enum(['ORDER', 'TICKET']), itemIds: z.array(z.string().min(1)).min(1).max(200) });
 
+@RequiresGiroModule('kds')
 @Controller('kds')
 export class KdsController {
   constructor(private readonly kds: KdsService) {}

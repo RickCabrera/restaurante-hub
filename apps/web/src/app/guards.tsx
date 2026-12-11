@@ -1,3 +1,4 @@
+import { esTipoNegocio, GIROS } from '@rh/shared';
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import type { ModuleKey, Role } from '@rh/shared';
@@ -21,6 +22,10 @@ export function Guard({ children, roles, devices, module }: { children: ReactNod
 
   if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   if (me.isLoading && !useAuth.getState().business) return <PageLoader />;
+
+  // Multi-giro: un negocio que no es restaurante nunca ve estas pantallas (KDS, POS, panel del restaurante)
+  const tipo = useAuth.getState().business?.tipoNegocio;
+  if (session.kind === 'user' && esTipoNegocio(tipo) && tipo !== 'restaurante' && GIROS[tipo].disponible) return <Navigate to={GIROS[tipo].inicio} replace />;
 
   if (session.kind === 'device') {
     if (!devices?.includes(session.device.purpose)) return <Navigate to="/" replace />;

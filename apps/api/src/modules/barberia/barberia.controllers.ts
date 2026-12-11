@@ -4,18 +4,18 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
-import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { and, asc, eq, ilike, or, desc, isNull, inArray } from 'drizzle-orm';
 import { Public } from '../../common/decorators';
 import { zbody } from '../../common/pipes/zod.pipe';
 import { loadEnv } from '../../config/env';
-import { normalizePhone } from '../../whatsapp/client/whatsapp.client';
+import { normalizePhone, WhatsappClient } from '../../whatsapp/client/whatsapp.client';
+import { WaRouter } from '../../whatsapp/router/wa-router.service';
 import { parseMetaWebhook } from '../whatsapp/webhook-parser';
 import type { Inbound } from '../whatsapp/bot/types';
 import { BDb, InjectBDb } from './db/barberia-db';
 import { avisos, barberos, clientes, negocios, productos, servicios, usuarios } from './db/schema';
-import { ConSesion, firmarSesion, Sesion, SesionBarberia } from './auth/barberia-auth';
+import { ConSesion, Sesion, SesionBarberia, rolDe } from './auth/barberia-auth';
 import { AgendaService } from './agenda.service';
 import { CajaService } from './caja.service';
 import { CONFIG_DEFAULT, horarioTexto, NegocioService } from './negocio.service';
@@ -36,24 +36,16 @@ const csv = (s?: string) => (s ? s.split(',').map((x) => x.trim()).filter(Boolea
 export class BarberiaAuthController {
   constructor(@InjectBDb() private readonly db: BDb, private readonly negocio: NegocioService) {}
 
-  /** Marca, colores y si es demo (pantalla de inicio de sesión). */
+  /** Marca, colores y si es demo (pantalla de inicio de sesión). ?slug= para elegir la barbería. */
   @Public()
   @Get('public/info')
-  async info() {
-    const n = await this.negocio.porDefecto();
+  async info(@Query('slug') slug?: string) {
+    const n = await this.negocio.porSlug(slug);
     if (!n) return null;
-    return { nombre: n.nombre, logoUrl: n.logoUrl, colorPrimario: n.colorPrimario, colorAcento: n.colorAcento, esDemo: n.esDemo, demo: n.esDemo ? { email: 'recepcion@barberia.demo', password: 'demo1234' } : null };
-  }
-
-  @Public()
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  @Post('auth/login')
-  @HttpCode(200)
-  async login(@Body(zbody(z.object({ email: z.string().email('Correo inválido'), password: z.string().min(1) }))) dto: { email: string; password: string }) {
-    const u = await this.db.query.usuarios.findFirst({ where: and(eq(usuarios.email, dto.email.toLowerCase().trim()), eq(usuarios.activo, true)) });
-    if (!u || !(await bcrypt.compare(dto.password, u.passwordHash))) throw new UnauthorizedException('Correo o contraseña incorrectos');
-    const n = await this.negocio.get(u.negocioId);
-    return { token: firmarSesion({ sub: u.id, nid: u.negocioId, rol: u.rol, nombre: u.nombre }), usuario: { id: u.id, nombre: u.nombre, rol: u.rol, email: u.email }, negocio: this.vistaNegocio(n) };
+    return {
+      nombre: n.nombre, slug: n.slug, logoUrl: n.logoUrl, colorPrimario: n.colorPrimario, colorAcento: n.colorAcento, esDemo: n.esDemo,
+      demo: n.esDemo ? { email: 'recepcion@barberia.demo', password: 'demo1234' } : null,
+    };
   }
 
   @ConSesion()
@@ -338,7 +330,7 @@ export class BarberiaConfigController {
       this.db.query.barberos.findMany({ where: eq(barberos.negocioId, s.nid), orderBy: [asc(barberos.orden), asc(barberos.nombre)] }),
       this.db.query.servicios.findMany({ where: eq(servicios.negocioId, s.nid), orderBy: [asc(servicios.orden), asc(servicios.nombre)] }),
       this.db.query.productos.findMany({ where: eq(productos.negocioId, s.nid), orderBy: [asc(productos.orden), asc(productos.nombre)] }),
-      this.db.query.usuarios.findMany({ where: eq(usuarios.negocioId, s.nid), columns: { passwordHash: false } }),
+      this.db.query.usuarios.findMany({ where: eq(usuarios.negocioId, s.nid), columns: { id: true, nombre: true, email: true, rol: true, activo: true } }),
     ]);
     const env = loadEnv();
     return {
@@ -350,7 +342,7 @@ export class BarberiaConfigController {
       servicios: ss.filter((x) => !x.esExtra),
       extras: ss.filter((x) => x.esExtra),
       productos: ps,
-      usuarios: us,
+      usuarios: us.map((u) => ({ ...u, rol: rolDe(u.rol) })),
       whatsapp: {
         modo: this.wa.simulado(n) ? 'simulador' : 'conectado',
         phoneNumberId: this.wa.numero(n),
@@ -440,8 +432,9 @@ const SimSchema = z.object({
 
 @Controller('barberia/whatsapp')
 export class BarberiaWhatsappController {
-  private readonly log = new Logger('BarberiaWebhook');
   constructor(
+    private readonly client: WhatsappClient,
+    private readonly router: WaRouter,
     private readonly wa: BarberiaWa,
     private readonly bot: BarberiaBotService,
     private readonly negocio: NegocioService,
@@ -461,29 +454,15 @@ export class BarberiaWhatsappController {
     res.status(403).send('Token de verificación inválido');
   }
 
-  /** Mensajes entrantes de Meta: cada mensaje va al negocio dueño del número que lo recibió. */
+  /** Mensajes entrantes de Meta. Mismo enrutador del núcleo que /api/whatsapp/webhook: va al negocio dueño del número. */
   @Public()
   @SkipThrottle()
   @Post('webhook')
   @HttpCode(200)
   async receive(@Req() req: Request & { rawBody?: Buffer }, @Headers('x-hub-signature-256') sig: string | undefined, @Body() body: unknown) {
-    if (!this.wa.verifySignature(req.rawBody, sig)) throw new ForbiddenException('Firma inválida');
+    if (!this.client.verifySignature(req.rawBody, sig)) throw new ForbiddenException('Firma inválida');
     const events = parseMetaWebhook(body);
-    for (const e of events) {
-      try {
-        if (e.type === 'status') {
-          await this.wa.actualizarEstado(e.waMessageId, e.status, e.error);
-          continue;
-        }
-        const n = await this.negocio.porNumero(e.phoneNumberId);
-        if (!n) continue;
-        const inbound: Inbound = e.buttonPayload ? { kind: 'button', id: e.buttonPayload, title: e.body } : e.inbound;
-        await this.bot.procesar(n, { from: e.from, perfil: e.profileName, waId: e.waMessageId, inbound, tipo: e.metaType, cuerpo: e.body });
-      } catch (err) {
-        this.log.error(`Webhook: ${(err as Error).message}`);
-      }
-    }
-    return { ok: true, received: events.length };
+    return { ok: true, received: events.length ? await this.router.despachar(events) : 0 };
   }
 
   @ConSesion()
@@ -503,7 +482,7 @@ export class BarberiaWhatsappController {
   @ConSesion()
   @Post('conversaciones/:id/responder')
   responder(@Sesion() s: SesionBarberia, @Param('id') id: string, @Body(zbody(z.object({ texto: z.string().trim().min(1).max(1000) }))) dto: { texto: string }) {
-    return this.bot.responder(s.nid, id, dto.texto);
+    return this.bot.responder(s.nid, id, dto.texto, s.sub);
   }
 
   /** on=false → reactivar el bot en esa conversación. */
@@ -565,31 +544,3 @@ export class BarberiaWhatsappController {
     return { ok: true };
   }
 }
-
-// ============================================================== salud (solo servicio de barbería)
-@Controller('health')
-export class BarberiaHealthController {
-  constructor(@InjectBDb() private readonly db: BDb, private readonly wa: BarberiaWa, private readonly negocio: NegocioService) {}
-
-  @Public()
-  @Get()
-  async health() {
-    let database = 'ok';
-    let negocio: string | null = null;
-    try {
-      negocio = (await this.negocio.porDefecto())?.nombre ?? null;
-    } catch {
-      database = 'error';
-    }
-    return {
-      status: database === 'ok' ? 'ok' : 'degraded',
-      vertical: 'barberia',
-      time: new Date().toISOString(),
-      database,
-      negocio,
-      whatsapp: this.wa.simulado() ? 'simulador' : 'conectado',
-      version: process.env.npm_package_version ?? '1.0.0',
-    };
-  }
-}
-

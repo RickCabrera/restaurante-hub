@@ -1,5 +1,6 @@
 /**
- * E2E Barbería (servicio APP_VERTICAL=barberia) contra la BD de pruebas, schema "barberia".
+ * E2E Barbería dentro de la PLATAFORMA UNIFICADA (Fase 2): mismo AppModule que el restaurante,
+ * login del núcleo, tablas unificadas y enrutador de WhatsApp por número.
  * Ejecutar: cd apps/api && npx jest --config test/jest-e2e.json --runInBand barberia
  * Cubre los criterios de la Fase 1: agendar por WhatsApp de principio a fin, sin dobles reservas,
  * cancelar/reagendar liberan y ocupan horarios, panel (estados y alta manual), cobro y comisiones que cuadran.
@@ -7,22 +8,18 @@
 process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = process.env.E2E_DATABASE_URL ?? 'postgres://postgres@localhost:5432/restaurante_hub_test';
 process.env.JWT_SECRET = process.env.JWT_SECRET ?? 'e2e-secret-change-me-1234567890';
-process.env.APP_VERTICAL = 'barberia';
 process.env.WHATSAPP_VERIFY_TOKEN = 'verify-e2e';
 delete process.env.REDIS_URL;
 delete process.env.WHATSAPP_TOKEN;
 delete process.env.WHATSAPP_APP_SECRET;
 
 import 'reflect-metadata';
-import path from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { Pool } from 'pg';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { eq } from 'drizzle-orm';
-import { BarberiaAppModule } from '../src/modules/barberia/barberia.module';
+import { AppModule } from '../src/app.module';
+import { SettingsService } from '../src/settings/settings.service';
 import { BDB, BDb } from '../src/modules/barberia/db/barberia-db';
 import * as b from '../src/modules/barberia/db/schema';
 import { asegurarDemo } from '../src/modules/barberia/demo/seed';
@@ -61,10 +58,7 @@ describe('Barbería (e2e)', () => {
   const manana = () => addDays(dateKey(new Date(), TZ), 1);
 
   beforeAll(async () => {
-    const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-    await migrate(drizzle(pool), { migrationsFolder: path.resolve(__dirname, '../drizzle-barberia'), migrationsSchema: 'barberia', migrationsTable: '__migraciones' });
-    await pool.end();
-    const mod = await Test.createTestingModule({ imports: [BarberiaAppModule] }).compile();
+    const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = mod.createNestApplication({ rawBody: true });
     app.setGlobalPrefix('api');
     await app.init();
@@ -72,8 +66,9 @@ describe('Barbería (e2e)', () => {
     db = app.get(BDB);
     const n = await asegurarDemo(db, CFG as typeof DEMO, zoned(dateKey(new Date(), TZ), '06:00', TZ));
     nid = n.id;
-    const login = await http.post('/api/barberia/auth/login').send({ email: CFG.usuarios[1].email, password: 'demo1234' }).expect(200);
-    token = login.body.token;
+    // login del NÚCLEO (el mismo del restaurante) indicando el negocio
+    const login = await http.post('/api/auth/login').send({ login: CFG.usuarios[1].email, password: 'demo1234', business: CFG.negocio.slug }).expect(200);
+    token = login.body.accessToken;
     const cfg = await http.get('/api/barberia/config').set(auth()).expect(200);
     corte = cfg.body.servicios.find((x: { nombre: string }) => x.nombre === 'Corte clásico').id;
     combo = cfg.body.servicios.find((x: { nombre: string }) => x.nombre === 'Corte + barba').id;
@@ -92,9 +87,15 @@ describe('Barbería (e2e)', () => {
     return m.kind === 'list' ? m.sections.flatMap((s: { rows: unknown[] }) => s.rows) : m.buttons;
   };
 
-  it('salud y negocio demo sin tocar el schema del restaurante', async () => {
+  it('salud y aislamiento por giro: la barbería no ve módulos del restaurante', async () => {
     const h = await http.get('/api/health').expect(200);
-    expect(h.body).toMatchObject({ status: 'ok', vertical: 'barberia', whatsapp: 'simulador' });
+    expect(h.body).toMatchObject({ status: 'ok' });
+    const me = await http.get('/api/auth/me').set(auth()).expect(200);
+    expect(me.body.business).toMatchObject({ tipoNegocio: 'barberia', modules: { requisitions: false, delivery: false, pos: false } });
+    // módulos del restaurante apagados para este negocio
+    expect((await http.get('/api/kds/items').set(auth())).status).toBe(404);
+    expect((await http.get('/api/orders').set(auth())).status).toBe(404);
+    expect(await app.get(SettingsService).isModuleEnabled(nid, 'delivery')).toBe(false);
     const agenda = await http.get(`/api/barberia/agenda?dia=${dateKey(new Date(), TZ)}`).set(auth()).expect(200);
     expect(agenda.body.barberos).toHaveLength(3);
     const hist = await http.get(`/api/barberia/reportes/comisiones?desde=${addDays(dateKey(new Date(), TZ), -7)}&hasta=${addDays(dateKey(new Date(), TZ), -1)}`).set(auth()).expect(200);
@@ -102,6 +103,12 @@ describe('Barbería (e2e)', () => {
     expect(hist.body.cuadra).toBe(true);
     const sinSesion = await http.get('/api/barberia/agenda');
     expect(sinSesion.status).toBe(401);
+    // un usuario del restaurante (negocio demo del seed) no ve la agenda
+    const resto = await http.post('/api/auth/login').send({ login: 'duena@demo.mx', password: 'demo1234' });
+    if (resto.status === 200) {
+      const r = await http.get('/api/barberia/agenda').set({ Authorization: `Bearer ${resto.body.accessToken}` });
+      expect(r.status).toBe(403);
+    }
   });
 
   it('un cliente agenda por WhatsApp de principio a fin', async () => {
@@ -224,9 +231,10 @@ describe('Barbería (e2e)', () => {
     // el cliente toca "Confirmar"
     await sim(tel, { buttonId: `rc:${c.body.id}`, title: 'Confirmar' });
     expect((await db.query.citas.findFirst({ where: eq(b.citas.id, c.body.id) }))!.estado).toBe('CONFIRMADA');
-    // webhook real de Meta con payload del botón de plantilla → se enruta por el número que lo recibió
+    // webhook real de Meta (la MISMA URL que usa el restaurante) con payload del botón de plantilla:
+    // el enrutador del núcleo lo manda a esta barbería por el número que lo recibió
     await db.update(b.negocios).set({ waPhoneNumberId: `pnid-${RUN}` }).where(eq(b.negocios.id, nid));
-    await http.post('/api/barberia/whatsapp/webhook').send({
+    await http.post('/api/whatsapp/webhook').send({
       object: 'whatsapp_business_account',
       entry: [{ changes: [{ value: { metadata: { phone_number_id: `pnid-${RUN}` }, contacts: [{ wa_id: tel, profile: { name: 'Recordar' } }], messages: [{ from: tel, id: `wamid.${RUN}`, timestamp: '1', type: 'button', button: { text: 'Cancelar cita', payload: `rx:${c.body.id}` } }] } }] }],
     }).expect(200);
@@ -303,8 +311,8 @@ describe('Barbería (e2e)', () => {
   });
 
   it('reiniciar demo regenera solo el negocio demo', async () => {
-    const owner = await http.post('/api/barberia/auth/login').send({ email: CFG.usuarios[0].email, password: 'demo1234' }).expect(200);
-    const r = await http.post('/api/barberia/config/reiniciar-demo').set({ Authorization: `Bearer ${owner.body.token}` }).send({}).expect(200);
+    const owner = await http.post('/api/auth/login').send({ login: CFG.usuarios[0].email, password: 'demo1234', business: CFG.negocio.slug }).expect(200);
+    const r = await http.post('/api/barberia/config/reiniciar-demo').set({ Authorization: `Bearer ${owner.body.accessToken}` }).send({}).expect(200);
     expect(r.body.citas).toBeGreaterThan(0);
     await http.post('/api/barberia/config/reiniciar-demo').set(auth()).send({}).expect(403); // recepción no puede
   });

@@ -11,9 +11,7 @@ import { loadEnv } from './config/env';
 
 async function bootstrap() {
   const env = loadEnv(); // falla rápido si falta configuración
-  // APP_VERTICAL=barberia → servicio de la barbería (Fase 1): solo su módulo, sin los módulos del restaurante
-  const root = env.APP_VERTICAL === 'barberia' ? (await import('./modules/barberia/barberia.module')).BarberiaAppModule : AppModule;
-  const app = await NestFactory.create<NestExpressApplication>(root, { bufferLogs: true, rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true, rawBody: true });
   app.useLogger(app.get(Logger));
   app.set('trust proxy', 1);
   // referrerPolicy: OpenStreetMap exige saber desde qué sitio se piden los mapas (sin esto responde 403)

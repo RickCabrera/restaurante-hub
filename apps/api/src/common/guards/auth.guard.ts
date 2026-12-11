@@ -7,7 +7,8 @@ import { TokenService } from '../../auth/token.service';
 import { SettingsService } from '../../settings/settings.service';
 import { effectiveRole } from '../actor';
 import type { DevicePurpose } from '../actor';
-import { ALLOW_AGENT, ALLOW_DEVICE, IS_PUBLIC, REQUIRES_MODULE, ROLES } from '../decorators';
+import { ALLOW_AGENT, ALLOW_DEVICE, IS_PUBLIC, REQUIRES_GIRO_MODULE, REQUIRES_MODULE, ROLES } from '../decorators';
+import { giroTieneModulo, type ModuloGiro } from '@rh/shared';
 
 /**
  * Guard global. Reglas:
@@ -38,6 +39,11 @@ export class AuthGuard implements CanActivate {
     if (requiredModule && actor) {
       const on = await this.settings.isModuleEnabled(actor.businessId, requiredModule);
       if (!on) throw new NotFoundException('Módulo no activado');
+    }
+    const giroModule = this.reflector.getAllAndOverride<ModuloGiro>(REQUIRES_GIRO_MODULE, targets);
+    if (giroModule && actor) {
+      const b = await this.settings.getBusiness(actor.businessId);
+      if (!giroTieneModulo(b.tipoNegocio, giroModule)) throw new NotFoundException('Módulo no disponible para este negocio');
     }
 
     if (isPublic) return true;

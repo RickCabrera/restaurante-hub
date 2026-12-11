@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { loadEnv } from '../../config/env';
 import { BDb, BDbOrTx, InjectBDb } from './db/barberia-db';
 import { ConfigNegocio, negocios, Negocio } from './db/schema';
@@ -31,19 +31,17 @@ export class NegocioService {
     return n;
   }
 
-  /** Negocio por defecto del servicio (BARBERIA_SLUG) o el primero que exista. */
-  async porDefecto(): Promise<Negocio | null> {
-    const slug = loadEnv().BARBERIA_SLUG;
-    return (await this.db.query.negocios.findFirst({ where: eq(negocios.slug, slug) })) ?? (await this.db.query.negocios.findFirst()) ?? null;
+  /** Barbería por slug; sin slug, la de BARBERIA_SLUG o la primera barbería que exista. */
+  async porSlug(slug?: string | null): Promise<Negocio | null> {
+    const esBarberia = eq(negocios.tipoNegocio, 'barberia');
+    if (slug) return (await this.db.query.negocios.findFirst({ where: and(eq(negocios.slug, slug), esBarberia) })) ?? null;
+    return this.porDefecto();
   }
 
-  /** Negocio al que pertenece un número de WhatsApp (phone_number_id de Meta). */
-  async porNumero(phoneNumberId: string | null): Promise<Negocio | null> {
-    if (phoneNumberId) {
-      const n = await this.db.query.negocios.findFirst({ where: eq(negocios.waPhoneNumberId, phoneNumberId) });
-      if (n) return n;
-    }
-    return this.porDefecto();
+  async porDefecto(): Promise<Negocio | null> {
+    const esBarberia = eq(negocios.tipoNegocio, 'barberia');
+    const slug = loadEnv().BARBERIA_SLUG;
+    return (await this.db.query.negocios.findFirst({ where: and(eq(negocios.slug, slug), esBarberia) })) ?? (await this.db.query.negocios.findFirst({ where: esBarberia })) ?? null;
   }
 
   config(n: Negocio): ConfigCompleta {
@@ -56,10 +54,10 @@ export class NegocioService {
   /** Siguiente folio: CITA-000001, COB-000001, CAJ-000001 (atómico). */
   async folio(tx: BDbOrTx, nid: string, prefijo: 'CITA' | 'COB' | 'CAJ'): Promise<string> {
     const r = await tx.execute<{ n: number }>(sql`
-      update barberia.negocio
-         set folios = jsonb_set(folios, ${`{${prefijo}}`}::text[], to_jsonb(coalesce((folios->>${prefijo})::int, 0) + 1))
+      update business
+         set folio_counters = jsonb_set(folio_counters, ${`{${prefijo}}`}::text[], to_jsonb(coalesce((folio_counters->>${prefijo})::int, 0) + 1))
        where id = ${nid}
-   returning (folios->>${prefijo})::int as n`);
+   returning (folio_counters->>${prefijo})::int as n`);
     const n = Number(r.rows[0]?.n ?? 1);
     return `${prefijo}-${String(n).padStart(6, '0')}`;
   }

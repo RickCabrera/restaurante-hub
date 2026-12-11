@@ -1,15 +1,16 @@
-// Cliente de la API de la barbería (/api/barberia/*) con su propia sesión (no se mezcla con la del restaurante).
+// Cliente de la API de la barbería (/api/barberia/*).
+// Plataforma unificada: usa la SESIÓN DEL NÚCLEO (mismo login, tokens y renovación que el restaurante).
+// Aquí solo se guardan los datos de la barbería para pintar el panel (marca, usuario, rol).
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { apiUrl } from '@/lib/config';
-import { ApiError } from '@/lib/api';
+import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth-store';
 import type { NegocioInfo, UsuarioInfo } from './types';
 
 interface BState {
-  token: string | null;
   usuario: UsuarioInfo | null;
   negocio: NegocioInfo | null;
-  setSesion: (s: { token: string; usuario: UsuarioInfo; negocio: NegocioInfo }) => void;
+  setPerfil: (s: { usuario: UsuarioInfo; negocio: NegocioInfo }) => void;
   setNegocio: (n: NegocioInfo) => void;
   salir: () => void;
 }
@@ -17,51 +18,28 @@ interface BState {
 export const useBarberia = create<BState>()(
   persist(
     (set) => ({
-      token: null,
       usuario: null,
       negocio: null,
-      setSesion: (s) => set(s),
+      setPerfil: (s) => set(s),
       setNegocio: (negocio) => set({ negocio }),
-      salir: () => set({ token: null, usuario: null }),
+      salir: () => {
+        const s = useAuth.getState().session;
+        if (s?.kind === 'user') void api.post('/auth/logout', { refreshToken: s.refreshToken }).catch(() => undefined);
+        useAuth.getState().logout();
+        set({ usuario: null });
+      },
     }),
     { name: 'rh.barberia', storage: createJSONStorage(() => localStorage) },
   ),
 );
 
-async function req<T>(method: string, path: string, body?: unknown, query?: Record<string, string | number | undefined | null>): Promise<T> {
-  const qs = query
-    ? Object.entries(query)
-        .filter(([, v]) => v !== undefined && v !== null && v !== '')
-        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
-        .join('&')
-    : '';
-  const url = apiUrl(`/barberia${path}`) + (qs ? `?${qs}` : '');
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const token = useBarberia.getState().token;
-  if (token) headers.Authorization = `Bearer ${token}`;
-  let res: Response;
-  try {
-    res = await fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
-  } catch {
-    throw new ApiError(0, 'Sin conexión con el servidor');
-  }
-  if (res.status === 401 && token) {
-    useBarberia.getState().salir();
-    if (!location.pathname.startsWith('/barberia/login')) location.assign('/barberia/login');
-  }
-  const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
-  if (!res.ok) {
-    const msg = Array.isArray(data?.message) ? data.message.join(', ') : data?.message ?? `Error ${res.status}`;
-    throw new ApiError(res.status, data?.errors?.[0]?.message ? `${msg}: ${data.errors[0].message}` : msg, data);
-  }
-  return data as T;
-}
+/** ¿Hay sesión del núcleo iniciada? */
+export const useSesion = () => useAuth((s) => (s.session?.kind === 'user' ? s.session : null));
 
+type Q = Record<string, string | number | undefined | null>;
 export const bapi = {
-  get: <T>(p: string, q?: Record<string, string | number | undefined | null>) => req<T>('GET', p, undefined, q),
-  post: <T>(p: string, b?: unknown) => req<T>('POST', p, b ?? {}),
-  patch: <T>(p: string, b?: unknown) => req<T>('PATCH', p, b ?? {}),
-  del: <T>(p: string) => req<T>('DELETE', p),
+  get: <T>(p: string, q?: Q) => api.get<T>(`/barberia${p}`, q),
+  post: <T>(p: string, b?: unknown) => api.post<T>(`/barberia${p}`, b ?? {}),
+  patch: <T>(p: string, b?: unknown) => api.patch<T>(`/barberia${p}`, b ?? {}),
+  del: <T>(p: string) => api.del<T>(`/barberia${p}`),
 };

@@ -93,7 +93,7 @@ export class AgendaService {
   // ---------------------------------------------------------------- escrituras
   /** Bloquea las filas de los barberos del negocio (serializa reservas concurrentes). */
   private async lock(tx: BTx, nid: string) {
-    await tx.execute(sql`select id from barberia.barbero where negocio_id = ${nid} for update`);
+    await tx.select({ id: barberos.id }).from(barberos).where(eq(barberos.negocioId, nid)).for('update');
   }
 
   /** Elige y valida el barbero para un intervalo dentro de la transacción (con el candado puesto). */

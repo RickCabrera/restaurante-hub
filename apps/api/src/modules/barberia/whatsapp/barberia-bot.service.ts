@@ -189,7 +189,7 @@ export class BarberiaBotService {
     if (!c) throw new NotFoundException('La conversación no existe');
     const [u] = await this.db
       .update(conversaciones)
-      .set(on ? { modoHumano: true, estado: BState.HUMANO } : { modoHumano: false, estado: BState.IDLE, contexto: {} })
+      .set(on ? { modoHumano: true, estado: BState.HUMANO, desdeHumano: new Date() } : { modoHumano: false, estado: BState.IDLE, contexto: {}, desdeHumano: null })
       .where(eq(conversaciones.id, c.id))
       .returning();
     if (!on) {
@@ -204,11 +204,11 @@ export class BarberiaBotService {
     await this.db.update(conversaciones).set({ modoHumano: false, estado: BState.IDLE, contexto: {}, noLeidos: 0 }).where(and(eq(conversaciones.negocioId, nid), eq(conversaciones.id, convId)));
   }
 
-  async responder(nid: string, convId: string, texto: string) {
+  async responder(nid: string, convId: string, texto: string, usuarioId: string) {
     const c = await this.wa.conversacion(nid, convId);
     if (!c) throw new NotFoundException('La conversación no existe');
     const n = await this.negocio.get(nid);
-    const m = await this.wa.enviar(n, c, { kind: 'text', body: texto }, { porHumano: true });
+    const m = await this.wa.enviar(n, c, { kind: 'text', body: texto }, { porHumano: usuarioId });
     await this.db.update(conversaciones).set({ noLeidos: 0 }).where(eq(conversaciones.id, c.id));
     return m;
   }

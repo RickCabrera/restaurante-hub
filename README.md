@@ -8,6 +8,8 @@ Sistema para restaurantes con tres módulos sobre un mismo núcleo:
 | **B. Delivery + WhatsApp** | Pedidos por **bot de WhatsApp**, menú web propio (`/pedir`) y captura por teléfono. Dirección o ubicación con zonas de reparto, promociones y cupones, monitor de pedidos en tiempo real, repartidores, seguimiento para el cliente y **comandas impresas por área**. |
 | **C. Punto de venta (opcional)** | Mesas, cuentas, envío a cocina, descuentos, dividir cuenta, cobro con varios métodos, caja con corte X/Z. Se activa en Configuración → Módulos. |
 
+**Multi-giro:** cada negocio tiene un tipo (`restaurante`, `barberia`, …) y solo ve sus módulos. Barbería: agenda por WhatsApp, panel de turnos, caja con comisiones y recordatorios — ver [`docs/BARBERIA.md`](docs/BARBERIA.md) y [`docs/GIROS.md`](docs/GIROS.md).
+
 Además: pantalla de cocina (KDS), notificaciones push al celular de la dueña, reportes, bitácora, y **todos los escenarios de impresión** (red, USB, impresora de Windows, serial, Bluetooth desde Android, navegador).
 
 Entregables: **web (PWA)** · **app de escritorio Windows (.exe)** con agente de impresión integrado · **app Android (.apk)**.
@@ -68,3 +70,5 @@ Conexión de servicios externos con Claude en Chrome: [`docs/PROMPT-CHROME-INTEG
 - [WhatsApp Cloud API y plantillas](docs/WHATSAPP.md)
 - [Apps de escritorio y Android](docs/APPS.md)
 - [Guía de uso para la dueña y el personal](docs/GUIA-USUARIO.md)
+- [Plataforma multi-giro y cómo agregar un giro](docs/GIROS.md)
+- [Barbería: agenda, WhatsApp y plantillas de Meta](docs/BARBERIA.md)

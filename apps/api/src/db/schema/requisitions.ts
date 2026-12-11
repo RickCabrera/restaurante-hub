@@ -44,6 +44,8 @@ export const supplies = pgTable('supply', {
 }, (t) => [index().on(t.businessId)]);
 
 export const supplyAreas = pgTable('supply_area', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   supplyId: fk().notNull().references(() => supplies.id, { onDelete: 'cascade' }),
   areaId: fk().notNull().references(() => areas.id, { onDelete: 'cascade' }),
   sortOrder: integer().notNull().default(0),
@@ -88,6 +90,8 @@ export const requisitions = pgTable('requisition', {
 ]);
 
 export const requisitionItems = pgTable('requisition_item', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   id: id(),
   requisitionId: fk().notNull().references(() => requisitions.id, { onDelete: 'cascade' }),
   supplyId: fk().notNull().references(() => supplies.id, { onDelete: 'restrict' }),
@@ -129,6 +133,8 @@ export const conversations = pgTable('conversation', {
 ]);
 
 export const messages = pgTable('message', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   id: id(),
   conversationId: fk().notNull().references(() => conversations.id, { onDelete: 'cascade' }),
   authorUserId: fk().references(() => users.id, { onDelete: 'set null' }),

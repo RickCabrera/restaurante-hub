@@ -7,7 +7,7 @@ import { applyBrand } from '@/lib/theme';
 import { sounds } from '@/lib/sound';
 import { timeAgo } from '@/lib/format';
 import { Modal } from '@/ui';
-import { bapi, useBarberia } from './api';
+import { bapi, useBarberia, useSesion } from './api';
 import type { Aviso, NegocioInfo, UsuarioInfo } from './types';
 
 const NAV = [
@@ -31,7 +31,9 @@ export function Logo({ negocio, size = 36, className }: { negocio: Pick<NegocioI
 
 /** Layout del panel de la barbería: pensado para el celular de la recepcionista (barra inferior) y tablet. */
 export function BarberiaLayout() {
-  const { token, usuario, negocio, setSesion, salir } = useBarberia();
+  const { usuario, negocio, setPerfil, salir } = useBarberia();
+  const sesion = useSesion();
+  const token = sesion?.accessToken ?? null;
   const nav = useNavigate();
   const loc = useLocation();
   const qc = useQueryClient();
@@ -42,10 +44,13 @@ export function BarberiaLayout() {
     queryFn: () => bapi.get<{ usuario: UsuarioInfo; negocio: NegocioInfo }>('/auth/me'),
     enabled: !!token,
     staleTime: 60_000,
+    retry: false,
   });
   useEffect(() => {
-    if (me.data && token) setSesion({ token, usuario: me.data.usuario, negocio: me.data.negocio });
-  }, [me.data, token, setSesion]);
+    if (me.data) setPerfil({ usuario: me.data.usuario, negocio: me.data.negocio });
+  }, [me.data, setPerfil]);
+  // un negocio de otro giro (p. ej. restaurante) no tiene agenda: regresa a su inicio
+  const otroGiro = (me.error as { status?: number } | null)?.status === 403;
   useEffect(() => {
     if (negocio?.colorPrimario) applyBrand(negocio.colorPrimario);
     if (negocio?.nombre) document.title = `${negocio.nombre} · Panel`;
@@ -54,7 +59,7 @@ export function BarberiaLayout() {
   const avisos = useQuery({
     queryKey: ['barberia', 'avisos'],
     queryFn: () => bapi.get<{ avisos: Aviso[]; sinLeer: number }>('/avisos'),
-    enabled: !!token,
+    enabled: !!token && !!me.data,
     refetchInterval: 6000,
   });
   // sonido cuando llega un aviso nuevo (alguien pidió hablar, cita nueva…)
@@ -71,6 +76,7 @@ export function BarberiaLayout() {
   }, [avisos.data, qc]);
 
   if (!token) return <Navigate to="/barberia/login" replace state={{ from: loc.pathname }} />;
+  if (otroGiro) return <Navigate to="/" replace />;
   const visibles = NAV.filter((n) => !n.roles || (usuario && (usuario.rol === 'DUENO' || n.roles.includes(usuario.rol))));
   const sinLeer = avisos.data?.sinLeer ?? 0;
   const humanos = (avisos.data?.avisos ?? []).filter((a) => a.tipo === 'HUMANO' && !a.leidoAt);

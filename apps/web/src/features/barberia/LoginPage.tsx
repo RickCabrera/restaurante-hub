@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { LogIn, Sparkles } from 'lucide-react';
 import { applyBrand } from '@/lib/theme';
+import { api } from '@/lib/api';
+import { useAuth, type PublicUser } from '@/lib/auth-store';
 import { Button, Input, toast } from '@/ui';
-import { bapi, useBarberia } from './api';
+import { bapi } from './api';
 import { Logo } from './BarberiaLayout';
-import type { NegocioInfo, UsuarioInfo } from './types';
 
-interface Info { nombre: string; logoUrl: string | null; colorPrimario: string; colorAcento: string; esDemo: boolean; demo: { email: string; password: string } | null }
+interface Info { nombre: string; slug: string; logoUrl: string | null; colorPrimario: string; colorAcento: string; esDemo: boolean; demo: { email: string; password: string } | null }
 
 export function BarberiaLoginPage() {
   const nav = useNavigate();
-  const setSesion = useBarberia((s) => s.setSesion);
-  const info = useQuery({ queryKey: ['barberia', 'info'], queryFn: () => bapi.get<Info | null>('/public/info') });
+  const [params] = useSearchParams();
+  const slug = params.get('negocio') ?? undefined;
+  const setUserSession = useAuth((s) => s.setUserSession);
+  const info = useQuery({ queryKey: ['barberia', 'info', slug], queryFn: () => bapi.get<Info | null>('/public/info', { slug }) });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -25,8 +28,15 @@ export function BarberiaLoginPage() {
   const entrar = async (e?: string, p?: string) => {
     setBusy(true);
     try {
-      const r = await bapi.post<{ token: string; usuario: UsuarioInfo; negocio: NegocioInfo }>('/auth/login', { email: e ?? email, password: p ?? password });
-      setSesion(r);
+      // mismo login del núcleo que el restaurante, indicando la barbería
+      const r = await api.post<{ accessToken: string; refreshToken: string; user: PublicUser }>(
+        '/auth/login',
+        { login: e ?? email, password: p ?? password, business: info.data?.slug ?? slug },
+        { anonymous: true },
+      );
+      setUserSession(r);
+      const me = await api.get('/auth/me');
+      useAuth.getState().setBusiness(me.business);
       nav('/barberia', { replace: true });
     } catch (err) {
       toast.fromError(err);
