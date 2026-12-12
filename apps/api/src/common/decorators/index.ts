@@ -1,3 +1,4 @@
+import type { ModuloGiro } from '@rh/shared';
 import { createParamDecorator, ExecutionContext, SetMetadata } from '@nestjs/common';
 import type { ModuleKey, Role } from '@rh/shared';
 import type { Actor, DevicePurpose } from '../actor';
@@ -27,6 +28,10 @@ export const AllowAgent = () => SetMetadata(ALLOW_AGENT, true);
 
 /** El endpoint solo existe si el módulo está activo en el negocio. */
 export const RequiresModule = (m: ModuleKey) => SetMetadata(REQUIRES_MODULE, m);
+
+export const REQUIRES_GIRO_MODULE = 'rh:requiresGiroModule';
+/** Multi-giro: el endpoint solo existe para negocios cuyo giro incluye este módulo (404 si no). */
+export const RequiresGiroModule = (m: ModuloGiro) => SetMetadata(REQUIRES_GIRO_MODULE, m);
 
 /** Registra la acción en la bitácora (AuditInterceptor). */
 export const Audit = (action: string, entity: string) => SetMetadata(AUDIT, { action, entity });

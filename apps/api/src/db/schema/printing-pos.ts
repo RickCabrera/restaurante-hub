@@ -79,6 +79,8 @@ export const diningAreas = pgTable('dining_area', {
 });
 
 export const diningTables = pgTable('dining_table', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   id: id(),
   diningAreaId: fk().notNull().references(() => diningAreas.id, { onDelete: 'cascade' }),
   name: text().notNull(),
@@ -142,6 +144,8 @@ export const tickets = pgTable('pos_ticket', {
 }, (t) => [uniqueIndex().on(t.businessId, t.folio), index().on(t.businessId, t.status)]);
 
 export const ticketItems = pgTable('pos_ticket_item', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   id: id(),
   ticketId: fk().notNull().references(() => tickets.id, { onDelete: 'cascade' }),
   productId: fk().notNull().references(() => products.id, { onDelete: 'restrict' }),
@@ -166,6 +170,8 @@ export const ticketItems = pgTable('pos_ticket_item', {
 }, (t) => [index().on(t.ticketId)]);
 
 export const payments = pgTable('pos_payment', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   id: id(),
   ticketId: fk().notNull().references(() => tickets.id, { onDelete: 'cascade' }),
   cashSessionId: fk().references(() => cashSessions.id, { onDelete: 'set null' }),
@@ -181,6 +187,8 @@ export const payments = pgTable('pos_payment', {
 
 /** source: "MANUAL" | "DRIVER_SETTLEMENT" | "DELIVERY_CASH" */
 export const cashMovements = pgTable('cash_movement', {
+  /** negocio (multi-giro). Lo llena un trigger desde la tabla padre si no se manda. */
+  businessId: fk().references(() => businesses.id, { onDelete: 'cascade' }),
   id: id(),
   cashSessionId: fk().notNull().references(() => cashSessions.id, { onDelete: 'cascade' }),
   type: cashMovementTypeEnum().notNull(),

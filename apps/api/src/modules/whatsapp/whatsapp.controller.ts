@@ -1,6 +1,7 @@
 import {
-  BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, Logger, Param, Post, Query, Req, Res,
+  BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, Logger, OnModuleInit, Param, Post, Query, Req, Res,
 } from '@nestjs/common';
+import { WaRouter } from '../../whatsapp/router/wa-router.service';
 import type { Request, Response } from 'express';
 import { SkipThrottle } from '@nestjs/throttler';
 import { z } from 'zod';
@@ -40,9 +41,9 @@ const MessagesQuerySchema = z.object({ before: z.coerce.date().optional(), limit
 const ReplySchema = z.object({ text: z.string().trim().min(1).max(4096) });
 const HumanSchema = z.object({ on: z.boolean() });
 
-/** Webhook de Meta (público, verificado por firma). */
+/** Webhook de Meta (público, verificado por firma). Lo reparte el enrutador del núcleo según el número. */
 @Controller('whatsapp/webhook')
-export class WhatsappWebhookController {
+export class WhatsappWebhookController implements OnModuleInit {
   private readonly log = new Logger('WhatsappWebhook');
   private readonly env = loadEnv();
 
@@ -50,7 +51,18 @@ export class WhatsappWebhookController {
     private readonly client: WhatsappClient,
     private readonly jobs: JobsService,
     private readonly settings: SettingsService,
+    private readonly router: WaRouter,
   ) {}
+
+  /** Flujo del giro restaurante: el mismo de siempre (cola wa.inbound / wa.status). */
+  onModuleInit() {
+    this.router.registrar('restaurante', async (b, e) => {
+      await this.jobs.add('wa.inbound', { businessId: b.id, event: serialize(e) }, { jobId: `wa-in-${e.waMessageId}`, attempts: 2 });
+    });
+    this.router.registrarEstados(async (e) => {
+      await this.jobs.add('wa.status', { waMessageId: e.waMessageId, status: e.status, error: e.error }, { attempts: 2 });
+    });
+  }
 
   @Public()
   @SkipThrottle()
@@ -72,23 +84,11 @@ export class WhatsappWebhookController {
       this.log.warn('Firma X-Hub-Signature-256 inválida');
       throw new ForbiddenException('Firma inválida');
     }
-    // Responder rápido: el procesamiento va a la cola.
-    // Un solo negocio: DEFAULT_BUSINESS_SLUG. Multi-negocio (futuro): mapear metadata.phone_number_id → negocio.
+    // Responder rápido: cada mensaje va al negocio dueño del número y al flujo de su giro (enrutador del núcleo).
     const events = parseMetaWebhook(body);
     if (!events.length) return { ok: true, received: 0 };
-    const b = await this.settings.getBySlug().catch(() => null);
-    if (!b) {
-      this.log.warn('Webhook recibido pero no hay negocio por defecto');
-      return { ok: true, received: 0 };
-    }
-    for (const e of events) {
-      if (e.type === 'message') {
-        await this.jobs.add('wa.inbound', { businessId: b.id, event: serialize(e) }, { jobId: `wa-in-${e.waMessageId}`, attempts: 2 });
-      } else {
-        await this.jobs.add('wa.status', { waMessageId: e.waMessageId, status: e.status, error: e.error }, { attempts: 2 });
-      }
-    }
-    return { ok: true, received: events.length };
+    const received = await this.router.despachar(events);
+    return { ok: true, received };
   }
 }
 

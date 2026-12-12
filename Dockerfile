@@ -22,6 +22,9 @@ COPY apps/api apps/api
 COPY apps/web apps/web
 ARG VITE_API_URL=""
 ENV VITE_API_URL=$VITE_API_URL
+# Servicio de barbería: VITE_APP_VERTICAL=barberia (la web abre en /barberia)
+ARG VITE_APP_VERTICAL=""
+ENV VITE_APP_VERTICAL=$VITE_APP_VERTICAL
 RUN pnpm --filter @rh/shared build \
  && pnpm --filter @rh/printing build \
  && pnpm --filter @rh/api build \

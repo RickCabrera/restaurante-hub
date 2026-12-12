@@ -5,7 +5,7 @@ export type OutgoingWa =
   | { kind: 'location_request'; body: string }
   | { kind: 'image'; url: string; caption?: string }
   | { kind: 'cta_url'; body: string; buttonText: string; url: string }
-  | { kind: 'template'; name: string; language?: string; params: string[] };
+  | { kind: 'template'; name: string; language?: string; params: string[]; quickReplies?: { id: string; title: string }[]; preview?: string };
 
 export interface WaConversation {
   id: string;

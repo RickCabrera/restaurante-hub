@@ -1,3 +1,4 @@
+import { esTipoNegocio, GIROS } from '@rh/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import type { ModuleKey } from '@rh/shared';
@@ -50,6 +51,9 @@ export function homePathFor(): string {
     if (s.device.purpose === 'POS') return '/pos';
     return '/tablet';
   }
+  // Multi-giro: cada giro tiene su pantalla de inicio (la barbería entra a su agenda)
+  const tipo = st.business?.tipoNegocio;
+  if (esTipoNegocio(tipo) && GIROS[tipo].inicio !== '/admin') return GIROS[tipo].inicio;
   switch (s.user.role) {
     case 'DRIVER':
       return '/repartidor';

@@ -19,7 +19,16 @@ export type OutgoingWa =
   | { kind: 'location_request'; body: string }
   | { kind: 'image'; url: string; caption?: string }
   | { kind: 'cta_url'; body: string; buttonText: string; url: string }
-  | { kind: 'template'; name: string; language?: string; params: string[] };
+  | {
+      kind: 'template';
+      name: string;
+      language?: string;
+      params: string[];
+      /** botones de respuesta rápida de la plantilla: el id viaja como payload y regresa en el webhook */
+      quickReplies?: { id: string; title: string }[];
+      /** texto ya llenado (bandeja / simulador); no se envía a Meta */
+      preview?: string;
+    };
 
 export interface SendResult {
   id: string;
@@ -143,7 +152,10 @@ export function toMetaPayload(msg: OutgoingWa, lang: string): Record<string, unk
         template: {
           name: msg.name,
           language: { code: msg.language ?? lang },
-          components: msg.params.length ? [{ type: 'body', parameters: msg.params.map((t) => ({ type: 'text', text: t })) }] : [],
+          components: [
+            ...(msg.params.length ? [{ type: 'body', parameters: msg.params.map((t) => ({ type: 'text', text: t })) }] : []),
+            ...(msg.quickReplies ?? []).map((b, i) => ({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload: b.id }] })),
+          ],
         },
       };
   }
@@ -161,6 +173,6 @@ export function describeOutgoing(msg: OutgoingWa): string {
     case 'image':
       return msg.caption ?? '[imagen]';
     case 'template':
-      return `[plantilla ${msg.name}] ${msg.params.join(' | ')}`;
+      return msg.preview ?? `[plantilla ${msg.name}] ${msg.params.join(' | ')}`;
   }
 }

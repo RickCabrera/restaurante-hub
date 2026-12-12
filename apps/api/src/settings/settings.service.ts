@@ -1,3 +1,4 @@
+import { giroTieneModulo } from '@rh/shared';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import type { ModuleKey } from '@rh/shared';
@@ -49,7 +50,10 @@ export class SettingsService {
 
   async getSettings(businessId: string): Promise<BusinessSettings & typeof DEFAULT_SETTINGS> {
     const b = await this.getBusiness(businessId);
-    return mergeSettings(b.settings);
+    const s = mergeSettings(b.settings);
+    // Multi-giro: los módulos del restaurante solo existen para negocios de giro restaurante
+    if (!giroTieneModulo(b.tipoNegocio, 'delivery')) s.modules = { requisitions: false, delivery: false, pos: false };
+    return s;
   }
 
   async isModuleEnabled(businessId: string, m: ModuleKey): Promise<boolean> {

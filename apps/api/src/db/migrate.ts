@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { migrarBarberiaUnificada } from '../modules/barberia/db/migrar-unificado';
 
 async function main() {
   const url = process.env.DATABASE_URL;
@@ -12,6 +13,9 @@ async function main() {
   const migrationsFolder = path.resolve(__dirname, '../../drizzle');
   console.log(`[migrate] aplicando migraciones desde ${migrationsFolder}`);
   await migrate(db, { migrationsFolder });
+  // Fase 2: pasa (una sola vez) la barbería del schema "barberia" a las tablas unificadas. Solo copia; no borra nada.
+  const r = await migrarBarberiaUnificada(pool);
+  if (r) console.log(`[migrate] barbería unificada: ${JSON.stringify(r)}`);
   console.log('[migrate] listo');
   await pool.end();
 }

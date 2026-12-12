@@ -48,6 +48,8 @@ export interface BusinessInfo {
   modules: { requisitions?: boolean; delivery?: boolean; pos?: boolean };
   requirePin: boolean;
   tips: number[];
+  /** giro del negocio (multi-giro): restaurante | barberia | … */
+  tipoNegocio?: string;
 }
 
 export type Session =
