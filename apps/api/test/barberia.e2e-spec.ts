@@ -17,7 +17,7 @@ import 'reflect-metadata';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { eq } from 'drizzle-orm';
+import { and, eq, gt, lt } from 'drizzle-orm';
 import { AppModule } from '../src/app.module';
 import { SettingsService } from '../src/settings/settings.service';
 import { BDB, BDb } from '../src/modules/barberia/db/barberia-db';
@@ -217,6 +217,8 @@ describe('Barbería (e2e)', () => {
     const libres = (await http.get(`/api/barberia/disponibilidad?dia=${dia}&barbero=${bar[1].id}&servicios=${corte}`).set(auth())).body;
     const c = await http.post('/api/barberia/citas').set(auth()).send({ telefono: tel, nombre: 'Recordar', servicioIds: [corte], barbero: bar[1].id, inicio: libres[3].inicio }).expect(201);
     // el automático: a la hora configurada del día anterior
+    // la cita se agendó "ayer": así aplica el recordatorio del día anterior sin importar a qué hora corra la prueba
+    await db.update(b.citas).set({ createdAt: new Date(Date.now() - 36 * 3_600_000) }).where(eq(b.citas.id, c.body.id));
     const rec = app.get(RecordatoriosService);
     const n = (await db.query.negocios.findFirst({ where: eq(b.negocios.id, nid) }))!;
     const r1 = await rec.revisar(n, zoned(dateKey(new Date(), TZ), '23:00', TZ));
@@ -259,7 +261,9 @@ describe('Barbería (e2e)', () => {
 
   it('panel: estados con un toque, cita sin cita, cobro y comisiones que cuadran', async () => {
     const hoy = dateKey(new Date(), TZ);
-    // cliente sin cita: empieza ahora con Iván (comisión fija)
+    // cliente sin cita: empieza ahora con Iván (comisión fija). Se le libera "ahora" para que no dependa de la hora de la prueba
+    await db.update(b.citas).set({ estado: 'CANCELADA' }).where(and(eq(b.citas.barberoId, bar[2].id), lt(b.citas.inicio, new Date(Date.now() + 3 * 3_600_000)), gt(b.citas.fin, new Date())));
+    await db.delete(b.bloqueos).where(eq(b.bloqueos.barberoId, bar[2].id));
     const walk = await http.post('/api/barberia/citas').set(auth()).send({ telefono: `52155${RUN}81`, nombre: 'Sin cita', servicioIds: [combo, lavado], barbero: bar[2].id, ahora: true }).expect(201);
     expect(walk.body.estado).toBe('EN_CURSO');
     // cita manual con Toño (porcentaje) → llega → en curso → terminada
